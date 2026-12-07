@@ -380,3 +380,5 @@ loader=createScopeLoader({tenantIds:Object.keys(TENANTS),fetcher:authedFetch,onU
 }});
 state.bundle=loader.bundle;
 await ensureSelection();
+
+// Monthly comparison labels: publication retry.
