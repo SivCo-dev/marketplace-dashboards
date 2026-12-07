@@ -49,7 +49,7 @@ function adaptRow(row,scope){
   income_units:incomeUnits,
   sale_units_display:n(row.sale_operations??row.sold_units)+operationalUnits,
   return_writeoff_units:n(row.return_operations)+operationalUnits,
-  physical_returned_units:nullable(row.returned_units),
+  physical_returned_units:nullable(row.import_fields?.returned_units??row.returned_units),
   written_off_units:n(row.disposal_units),
   compensated_units:n(row.compensated_units),
   ...Object.fromEntries(GROUPS.map(key=>[key,direct[key]+allocated[key]])),
