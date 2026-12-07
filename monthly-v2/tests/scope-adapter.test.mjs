@@ -21,6 +21,11 @@ assert.equal(payload.financial_economics.final_business_result,39);
 assert.equal(payload.sku_rows[0].result_after_cogs,42);
 assert.equal(payload.sku_rows[0].final_business_result,39);
 
+const acceptedMetadata=scope('CPR','2026-10');
+acceptedMetadata.metadata.finance_status='ACCEPTED_CLOSED';
+acceptedMetadata.period_state.status='PRELIMINARY';
+assert.equal(adaptScope(acceptedMetadata).metadata.marketplace_close_status,'CLOSED','Accepted monthly metadata must override a stale preliminary source status');
+
 const partial=scope();partial.business_economics.cost_status="PARTIAL";partial.business_economics.cogs=0;partial.sku[0].accepted_display_cogs=null;
 const unknown=adaptScope(partial);
 assert.equal(unknown.financial_economics.cogs,null);

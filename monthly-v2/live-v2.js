@@ -96,7 +96,7 @@ export function adaptScope(scope){
  const rows=aggregateCanonicalRows(sourceRows.map(row=>adaptRow(row,scope)));
  const totals=scope.totals??{};
  const business=scope.business_economics??{};
- const status=scope.period_state?.status??"MISSING";
+ const status=scope.metadata?.finance_status??scope.period_state?.status??"MISSING";
  const hasData=status!=="MISSING"&&sourceRows.length>0;
  const marketplace=String(scope.metadata?.marketplace??"ALL").toUpperCase();
  const completeCosts=business.cost_status==="COMPLETE";
