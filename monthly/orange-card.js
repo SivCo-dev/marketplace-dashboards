@@ -2,7 +2,7 @@ import {escapeHtml as e,numberOrNull as num} from "./core.js?v=20261002orange";
 
 // Orange product card (monthly). Pure functions: model building and HTML rendering.
 // Rule: no COGS for Orange. "Получаем / шт" = result after all marketplace expenses incl. compensations / net units.
-const GROUPS=[["commission","Комиссия"],["logistics","Логистика"],["promotion","Реклама"],["storage","Хранение"],["other","Прочие"]];
+const GROUPS=[["commission","Комиссия"],["logistics","Логистика"],["promotion","Реклама"],["storage","Хранение"],["other","Услуги и корректировки"]];
 const SUMMED=["sales","returns","net_sales","financial_net_units","result_without_compensation","compensation","compensation_in","decompensation_in","compensated_units"];
 const MP={OZON:"Ozon",YANDEX:"Яндекс Маркет",WB:"Wildberries"};
 const MP_SHORT={OZON:"Ozon",YANDEX:"Яндекс",WB:"WB"};
