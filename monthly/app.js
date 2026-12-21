@@ -1,7 +1,7 @@
 import {TENANTS as DEFAULT_TENANTS,MONTHS,MARKETPLACES,GROUPS} from "./config.js?v=20261004periods";
 import {escapeHtml as e,money,units,rate,pct,monthLabel,shortMonth,validatePayload,selectPayload,expenseOnly,filterRows,monthsBefore,numberOrNull} from "./core.js?v=20261002orange";
 import {createScopeLoader} from "./live-v2.js?v=20261117card1";
-import {buildModel,renderCard} from "./orange-card.js?v=20261117card1";
+import {buildModel,renderCard} from "./orange-card.js?v=20261221mx";
 
 import {loadReportRegistry} from '../core/runtime-registry.js?v=20261004finish';
 import {ensureSession,makeAuthedFetch,mountAuthBadge} from '../shared/auth-dev.js?v=20261012authpathfix1';
@@ -10,10 +10,28 @@ const authedFetch=makeAuthedFetch();
 mountAuthBadge();
 let TENANTS={...DEFAULT_TENANTS};
 try{const rows=await loadReportRegistry();const runtime=Object.fromEntries(rows.filter(t=>t.monthly_available).map(t=>[t.tenant_id,{label:t.display_name}]));if(Object.keys(runtime).length)TENANTS=runtime}catch(error){console.warn('Report registry unavailable',error.message)}
+import { getSupabase as getMembershipClient } from '../shared/supabase-client-dev.js?v=20261012authpathfix1';
+const {data:myOrgs,error:accessError}=await (await getMembershipClient()).rpc('my_dashboard_tenants_v3');
+if(accessError||!Array.isArray(myOrgs)||!myOrgs.length){document.body.textContent='Не удалось подтвердить доступ к организациям. Повторите вход.';throw Error('No authorized organizations');}
+TENANTS=Object.fromEntries(Object.entries(TENANTS).filter(([id])=>myOrgs.includes(id)));
+if(!Object.keys(TENANTS).length){document.body.textContent='Месячный отчёт пока недоступен.';throw Error('No monthly report')}
 const $=s=>document.querySelector(s);
+const style=document.createElement("style");style.textContent=`
+#products.no-cost .result-col{display:none}
+#products tbody td{font-size:13px}#products .cell-note{font-size:11px;color:#535d53}
+.ym-doc{padding:10px 12px;color:#274737;background:#eef3e9;border-radius:10px;margin:10px 0;font-size:13px;flex-basis:100%}.ym-doc summary{cursor:pointer;font-weight:600}.ym-doc[open] summary{margin-bottom:8px}#expenseDriver{display:block}
+#mxMenu{border:1px solid #cdd7cb;background:#f8faf5;color:#254836;letter-spacing:1.6px;font-weight:700;cursor:pointer;padding:9px 14px;border-radius:9px;margin:0 0 12px}
+#mxSide{margin:0 auto 0 0;width:min(330px,90vw);height:100dvh;max-height:100dvh;box-sizing:border-box;padding:24px;border:0;color:#253f31;background:#fafbf7}
+#mxSide::backdrop{background:#152c2240}#mxSide label,#mxSide a,#mxSide select,#mxSide button{display:block;width:100%;margin:12px 0;color:inherit;font:inherit}#mxSide a{padding:8px 0}#mxSide select,#mxSide button{padding:9px;background:white;border:1px solid #ced8ce;border-radius:8px;cursor:pointer}
+`;document.head.append(style);
+$("#main").insertAdjacentHTML("afterbegin",'<button id="mxMenu" aria-haspopup="dialog">☰　MARGIX</button><dialog id="mxSide" aria-label="Навигация и фильтры"><strong>MARGIX</strong><button id="mxClose">Закрыть ×</button><a href="#overview">Обзор</a><a href="#expenses">Расходы</a><a href="#products">Товары</a><div id="mxFilters"></div><button id="mxReset">Сбросить фильтры товаров</button></dialog>');
+$("#mxMenu").onclick=()=>{const el=$("#mxFilters");el.replaceChildren();for(const id of ["tenantSelect","monthSelect","comparisonSelect","marketSelect","categoryFilter","sortSelect"]){const src=$("#"+id);if(!src||src.options.length<2)continue;const copy=src.cloneNode(true);copy.removeAttribute("id");copy.value=src.value;const label=document.createElement("label");label.textContent=src.getAttribute("aria-label");label.append(copy);el.append(label);copy.onchange=()=>{$("#mxSide").close();src.value=copy.value;src.dispatchEvent(new Event('change',{bubbles:true}));if(id==="categoryFilter")$("#products").scrollIntoView()}}$("#mxSide").showModal()};
+$("#mxClose").onclick=()=>$("#mxSide").close();
+$("#mxSide").querySelectorAll('a').forEach(a=>a.onclick=()=>$("#mxSide").close());
+$("#mxReset").onclick=()=>{$("#mxSide").close();$("#skuSearch").value="";$("#categoryFilter").value="";$("#sortSelect").value="result_desc";state.focus="all";renderProducts()};
 const state={bundle:null,market:"ALL",payload:null,product:null,productMarket:"ALL",focus:"all",comparisonMonth:null,card:{tab:"overview",market:"ALL",cabinet:"ALL",compare:null,pricesOpen:true,extras:null,extrasKey:null,extrasError:false}};
 const query=new URLSearchParams(location.search);
-const EXPENSE_ORDER=[["commission","Комиссия"],["promotion","Продвижение"],["logistics","Логистика"],["other","Прочее"],["storage","Хранение"]];
+const EXPENSE_ORDER=[["commission","Комиссия"],["promotion","Продвижение"],["logistics","Логистика"],["other","К расшифровке"],["storage","Хранение"]];
 const $text=(selector,value)=>{$(selector).textContent=value;};
 const tenant=()=>$("#tenantSelect").value;
 const month=()=>$("#monthSelect").value;
@@ -27,6 +45,23 @@ const comparisonMonth=()=>state.comparisonMonth;
 const previousPayload=()=>selectPayload(state.bundle,tenant(),comparisonMonth(),state.market);
 // A month can be compared before financial close. Closing controls finality, not availability.
 const comparisonReady=()=>{const previous=previousPayload();return Boolean(state.payload&&previous&&state.payload.metadata.data_available===true&&previous.metadata.data_available===true&&Array.isArray(state.payload.sku_rows)&&Array.isArray(previous.sku_rows)&&state.payload.sku_rows.length>0&&previous.sku_rows.length>0);};
+const breakdownCache=new Map();
+async function ymDetails(host,article,account,limit,asMonth){
+ const key=JSON.stringify([asMonth,article,account]);
+ const el=document.createElement('details');el.className='ym-doc';
+ el.innerHTML='<summary>Яндекс · расшифровка по документам</summary><div>Загрузка…</div>';
+ host.append(el);
+ try{
+ if(!breakdownCache.has(key)) breakdownCache.set(key,(async()=>{const {data,error}=await (await getMembershipClient()).rpc('margix_ym_breakdown_v1',{p_month:asMonth.slice(0,7)+'-01',p_article:article,p_account:account});if(error)throw error;return data})());
+ const r=await breakdownCache.get(key);
+ if(!el.isConnected)return;
+ const box=el.lastElementChild;
+ if(!r?.items||r.fees==null||r.fee_control==null||Math.abs(r.fees-r.fee_control)>.005||!Number.isFinite(limit)||Math.abs(r.total-limit)>.005){box.textContent='Разбивка пока не сверена с отчётом. Итог зафиксирован отдельно.';return;}
+ const placement=Number(r.items['Комиссия за размещение']||0);
+ el.firstElementChild.textContent='Яндекс · '+money(r.total)+' в составе расходов, включая размещение '+money(placement);
+ box.innerHTML=Object.entries(r.items).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div style="display:flex;justify-content:space-between;gap:12px"><span>'+e(k)+'</span><b>'+money(v)+'</b></div>').join('')+'<small>Суммы уже учтены в результате. Баллы за скидку включены в выручку.</small>';
+ }catch{breakdownCache.delete(key);el.lastElementChild.textContent='Детализация временно недоступна.'}
+}
 const comparisonPreliminary=()=>comparisonReady()&&(!monthClosed()||previousPayload()?.metadata?.marketplace_close_status!=="CLOSED");
 const metricRate=(p,key)=>rate(p?.financial_economics?.[key],p?.financial_economics?.sales);
 
@@ -69,6 +104,11 @@ function renderSummary(){
   ["＋","Результат с компенсациями",f.result_with_compensation,"Компенсации: "+money(f.compensation),deltaText(metricRate(p,"result_with_compensation"),metricRate(prev,"result_with_compensation"),"pp"),signedClass(f.result_with_compensation)],
   ["◫","После всех расходов",f.final_business_result,"С компенсациями · после себестоимости и бизнес-расходов",deltaText(metricRate(p,"final_business_result"),metricRate(prev,"final_business_result"),"pp"),signedClass(f.final_business_result)]
  ];
+ const noCost=numberOrNull(f.cogs)==null;
+ if(noCost&&numberOrNull(f.final_business_result)==null) kpis.pop();
+ $("#products").classList.toggle("no-cost",noCost);
+ $("#overview").style.gridTemplateColumns="repeat(auto-fit,minmax(min(100%,205px),1fr))";
+ for(const o of $("#sortSelect").options) if(o.value.startsWith("result_")) o.textContent=(noCost?"С компенсациями":"После себестоимости")+(o.value.endsWith("asc")?" ↑":" ↓");
  $("#overview").innerHTML=kpis.map(([icon,label,value,note,delta,tone="neutral"])=>'<article class="kpi '+tone+'"><div class="kpi-label"><i>'+icon+'</i><span>'+e(label)+'</span></div><strong>'+money(value)+'</strong><small>'+e(note)+'</small><em class="'+(delta.startsWith("↑")?"up":delta.startsWith("↓")?"down":"unavailable")+'">'+e(delta)+'</em></article>').join("");
  $("#contextLine").innerHTML=p?'<span><i class="status-dot"></i>'+e(m.marketplace_close_status==="CLOSED"?"База месяца зафиксирована":m.marketplace_close_status==="LIVE"?"Данные месяца продолжают поступать":"Данные месяца ещё не поступили")+'</span><span>Компенсации: '+e(m.compensation_status==="PENDING"?"ожидаются":m.compensation_status==="COMPLETE"?"завершены":m.compensation_status==="PARTIAL"?"загружены частично":"нет данных")+'</span><span>Бизнес-расходы: '+e(m.business_expense_status==="COMPLETE"?"учтены":m.business_expense_status==="NOT_APPLICABLE"?"не применяются":"не доступны")+'</span>':"";
  $text("#compensationBadge",p?"Компенсации: "+money(f.compensation)+" · "+(m.compensation_status==="PENDING"?"ожидаются":m.compensation_status==="PARTIAL"?"загружены частично":m.compensation_status==="COMPLETE"?"завершены":"нет данных"):"");
@@ -83,6 +123,7 @@ function renderAllocation(){
   ["cogs","COGS",rate(f.cogs,sales),"cogs"],
   ["result_after_cogs","Остаётся",rate(f.result_after_cogs,sales),"remain"]
  ];
+ if(numberOrNull(f.cogs)==null)parts.splice(2,2,["result_without_compensation","До компенсаций и себестоимости",rate(f.result_without_compensation,sales),"remain"]);
  if(numberOrNull(sales)==null||sales<=0){$("#allocationBar").innerHTML='<div class="empty compact">Нет данных для структуры 100 ₽</div>';$("#allocationCards").innerHTML="";return;}
  $("#allocationBar").innerHTML='<div class="stack">'+parts.map(([,label,value,tone])=>'<span class="'+tone+'" style="width:'+clamp(value)+'%" title="'+e(label)+': '+pct(value)+'"></span>').join("")+'</div><div class="stack-labels">'+parts.map(([,label,value,tone])=>'<span class="'+tone+'"><strong>'+(value==null?'—':value.toLocaleString("ru-RU",{maximumFractionDigits:1})+' ₽')+'</strong><small>'+e(label)+'</small></span>').join("")+'</div>';
  $("#allocationCards").innerHTML=parts.map(([,label,value,tone])=>'<div class="allocation-card '+tone+'"><i></i><span><strong>'+(value==null?'—':value.toLocaleString("ru-RU",{maximumFractionDigits:1})+' ₽')+'</strong><small>'+e(label)+'</small><b>'+pct(value)+'</b></span></div>').join("");
@@ -92,7 +133,7 @@ function renderComparison(){
  const p=state.payload,prev=previousPayload(),ready=comparisonReady();
  const rows=[["Комиссия","commission"],["Продвижение","promotion"],["Логистика","logistics"],["Возвраты","returns"],["Результат МП","result_without_compensation"]];
  const previousLabel=ready?shortMonth(comparisonMonth()):"Выбранный месяц";
- $("#comparisonTable").innerHTML='<table class="comparison-table"><thead><tr><th>Показатель</th><th>'+e(previousLabel)+'</th><th>'+e(shortMonth(month()))+'</th><th>Изменение</th></tr></thead><tbody>'+rows.map(([label,key])=>{const current=metricRate(p,key),old=metricRate(prev,key),delta=ready?deltaText(current,old,"pp"):"—";return '<tr><td>'+e(label)+'</td><td>'+(ready?pct(old):"—")+'</td><td>'+pct(current)+'</td><td class="'+(delta.startsWith("↑")?"delta-up":delta.startsWith("↓")?"delta-down":"delta-na")+'">'+e(delta)+'</td></tr>';}).join("")+'</tbody></table>'+(ready?(comparisonPreliminary()?'<p class="comparison-empty">Предварительное сравнение: один или оба месяца не закрыты, цифры могут измениться.</p>':""):'<p class="comparison-empty">Сравнение появится при наличии данных за оба выбранных месяца.</p>');
+ $("#comparisonTable").innerHTML='<table class="comparison-table"><thead><tr><th>Показатель</th><th>'+e(previousLabel)+'</th><th>'+e(shortMonth(month()))+'</th><th>Изменение</th></tr></thead><tbody>'+rows.map(([label,key])=>{const current=metricRate(p,key),old=metricRate(prev,key),delta=ready?deltaText(current,old,"pp"):"—";return '<tr><td>'+e(label)+'</td><td>'+(ready?pct(old):"—")+'</td><td>'+pct(current)+'</td><td class="'+(delta.startsWith("↑")?"delta-up":delta.startsWith("↓")?"delta-down":"delta-na")+'">'+e(delta)+'</td></tr>';}).join("")+'</tbody></table>'+(ready?(comparisonPreliminary()?'<p class="comparison-empty">Предварительные данные за '+e([!monthClosed()?monthLabel(month()):null,prev?.metadata?.marketplace_close_status!=="CLOSED"?monthLabel(comparisonMonth()):null].filter(Boolean).join(", "))+'. Итоги могут измениться.</p>':""):'<p class="comparison-empty">Сравнение появится при наличии данных за оба выбранных месяца.</p>');
 }
 
 function renderExpenses(){
@@ -101,6 +142,10 @@ function renderExpenses(){
  $("#expenseRows").innerHTML=EXPENSE_ORDER.map(([key,label],index)=>'<div class="expense-row"><span>'+e(label)+'</span><div class="expense-track"><i class="expense-'+index+'" style="width:'+clamp(values[index]/max*100)+'%"></i></div><strong>'+money(total[key],false)+'</strong><b>'+pct(rate(total[key],f.sales))+'</b></div>').join("");
  const largest=EXPENSE_ORDER.map(([key,label])=>({key,label,value:Math.abs(numberOrNull(total[key])??0)})).sort((a,b)=>b.value-a.value)[0];
  $("#expenseDriver").innerHTML=largest?'<span>◉</span> Главный драйвер расходов — '+e(largest.label.toLowerCase())+' ('+pct(rate(total[largest.key],f.sales))+' от продаж).':'Нет данных о расходах.';
+ if(tenant()==="ORANGE"&&["ALL","YANDEX"].includes(state.market)&&p){
+ const yy=(p.sku_rows??[]).flatMap(x=>x.source_rows??[x]).filter(x=>x.marketplace==="YANDEX");
+ if(yy.length)ymDetails($("#expenseDriver"),null,null,-yy.reduce((t,x)=>t+Number(x.expense_structure?.direct?.other||0)+Number(x.expense_structure?.allocated_shared?.other||0),0),month());
+ }
 }
 
 function renderBridge(){
@@ -112,6 +157,7 @@ function renderBridge(){
   ["COGS",numberOrNull(f.cogs)==null?null:-Math.abs(Number(f.cogs)),Math.max(0,numberOrNull(f.result_after_cogs)??0),"cogs"],
   ["После<br>COGS",f.result_after_cogs,0,"final"]
  ];
+ if(numberOrNull(f.cogs)==null) steps.splice(3,2,["Компенсации",f.compensation,Math.max(0,Math.min(f.result_without_compensation,f.result_with_compensation)),"result"],["С учётом<br>компенсаций",f.result_with_compensation,0,"final"]);
  if(!base){$("#bridgeChart").innerHTML='<div class="empty compact">Нет данных для финансового моста</div>';return;}
  $("#bridgeChart").innerHTML='<div class="bridge-grid"></div>'+steps.map(([label,value,bottom,tone])=>{const height=clamp(Math.abs(numberOrNull(value)??0)/base*100),floor=clamp(bottom/base*100);return '<div class="bridge-step"><div class="bridge-value '+signedClass(value)+'">'+money(value,false)+'</div><div class="bridge-column"><span class="bridge-fill '+tone+'" style="--height:'+height+'%;--bottom:'+floor+'%"></span></div><small>'+label+'</small></div>';}).join("");
 }
@@ -189,7 +235,7 @@ async function loadStock(){
   const data=await r.json();stockMap.clear();for(const x of data.rows??[])stockMap.set(String(x.sku),x);
   stockState="ok";
  }catch(error){console.error("stock load failed",error);stockState="error";}
- renderProducts();
+ renderProducts();if(tenant()==="ORANGE"&&state.product&&$("#productDrawer").open)renderDrawer();
 }
 function renderProducts(){
  if(tenant()==="ORANGE"&&stockState==="idle")queueMicrotask(loadStock);
@@ -282,7 +328,17 @@ function renderOrangeCard(){
  card.compare=compare;
  const model=buildModel({sku:identity.canonical_sku,month:month(),compareMonth:compare,months:cardMonths(),getPayload:m=>selectPayload(state.bundle,tenant(),m,"ALL"),extras:card.extras,market:card.market,cabinet:card.cabinet});
  if(!model.cur.has){$("#drawerBody").innerHTML='<div class="empty drawer-empty"><h3>Данные за период ещё не загружены</h3><p>Подождите несколько секунд и откройте карточку снова.</p></div>';return;}
- $("#drawerBody").innerHTML=renderCard(model,{tab:card.tab,pricesOpen:card.pricesOpen,extras:card.extras,extrasError:card.extrasError,compareOptions:comparisonCandidates()},identity);
+ const snapshot=stockMap.get(String(identity.canonical_sku))??stockMap.get(String(identity.article));
+ if(snapshot&&snapshot.pcs!=null&&card.cabinet==="ALL"&&["ALL","OZON"].includes(card.market)){
+ model.stock={...model.stock,rows:model.stock?.rows??[],pieces:Number(snapshot.pcs),days:Number(snapshot.u30)>0?Number(snapshot.pcs)*30/Number(snapshot.u30):null};
+ }
+ $("#drawerBody").innerHTML=renderCard(model,{tab:card.tab,pricesOpen:card.pricesOpen,extras:card.extras,extrasError:card.extrasError,compareOptions:comparisonCandidates()},identity);if(model.cur.sources?.some(x=>x.marketplace==="YANDEX")){
+ const y=model.cur.sources.filter(x=>x.marketplace==="YANDEX");
+ const amount=-y.reduce((t,x)=>t+Number(x.expense_structure?.direct?.other||0)+Number(x.expense_structure?.allocated_shared?.other||0),0);
+ const box=document.createElement('div');$("#drawerBody").prepend(box);
+ ymDetails(box,String(identity.canonical_sku),card.cabinet==="ALL"?null:card.cabinet,amount,month());
+ }
+ if(card.extrasError)for(const el of $("#drawerBody").querySelectorAll(".oc-nd"))if(el.textContent.includes("загрузка"))el.textContent="не удалось загрузить";
 }
 async function openOrangeCard(row){
  const card=state.card;
@@ -293,7 +349,7 @@ async function openOrangeCard(row){
  const months=[...new Set([...cardMonths(),card.compare].filter(Boolean))];
  const histories=Promise.allSettled(months.filter(m=>!selectPayload(state.bundle,tenant(),m,"ALL")).map(m=>loader.loadScope(tenant(),m,"ALL")));
  const extras=authedFetch(CARD_BASE+"?"+new URLSearchParams({sku,month:month()}),{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();});
- const [,extrasResult]=await Promise.allSettled([histories,extras]).then(rs=>rs.map(r=>r));
+ const [extrasResult]=await Promise.allSettled([extras]);
  if(card.extrasKey!==key)return;
  if(extrasResult?.status==="fulfilled"){card.extras=extrasResult.value;card.extrasError=false;}else{card.extras=null;card.extrasError=true;}
  renderDrawer();
@@ -333,7 +389,7 @@ $("#tenantSelect").innerHTML=Object.entries(TENANTS).map(([id,config])=>'<option
 $("#monthSelect").innerHTML=MONTHS.map(value=>'<option value="'+value+'">'+e(monthLabel(value))+'</option>').join("");
 $("#marketSelect").innerHTML=MARKETPLACES.map(item=>'<option value="'+item.id+'">'+e(item.label)+'</option>').join("");
 const returnsHeader=$("#products thead th:nth-child(4)");if(returnsHeader){returnsHeader.classList.add("returns-units-col");returnsHeader.innerHTML="Возвраты<span>шт · % · склад и утиль</span>";}
-$("#tenantSelect").value=TENANTS[query.get("tenant")]?query.get("tenant"):"W";
+$("#tenantSelect").value=Object.hasOwn(TENANTS,query.get("tenant"))?query.get("tenant"):(TENANTS.W?"W":Object.keys(TENANTS)[0]);
 // Organization picker only when the user can see more than one organization.
 $("#tenantControl").hidden=Object.keys(TENANTS).length<2;
 $("#monthSelect").value=MONTHS.includes(query.get("month"))?query.get("month"):(MONTHS[1]||MONTHS[0]);
