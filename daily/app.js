@@ -7,13 +7,18 @@ import {ensureSession,getAccessToken,makeAuthedFetch,mountAuthBadge} from '../sh
 const session=await ensureSession();
 const accessToken=await getAccessToken();
 const authedFetch=makeAuthedFetch({onAccessDenied:()=>{document.getElementById('load')?.classList.add('hide');const errEl=document.getElementById('err');if(errEl){errEl.classList.remove('hide');errEl.textContent='Нет доступа к этому кабинету для вашей учётной записи.';}}});
+import { getSupabase as getMembershipClient } from '../shared/supabase-client-dev.js?v=20261012authpathfix1';
+const {data:myOrgs,error:accessError}=await (await getMembershipClient()).rpc('my_dashboard_tenants_v3');
+if(accessError||!Array.isArray(myOrgs)||!myOrgs.length){document.body.textContent='Не удалось подтвердить доступ к организациям. Повторите вход.';throw Error('No authorized organizations');}
 const initialQuery=new URLSearchParams(location.search);
-const requestedTenant=/^[A-Z0-9_-]{1,32}$/.test(initialQuery.get('tenant')||'')?initialQuery.get('tenant'):'W';
+const requestedTenant=myOrgs.includes(initialQuery.get('tenant'))?initialQuery.get('tenant'):myOrgs.includes('W')?'W':myOrgs[0];
 const initialResponse=authedFetch('https://tcefrvybgulcwwsdarcw.supabase.co/functions/v1/dashboard-data-auth-dev?tenant='+requestedTenant+'&format=columnar',{cache:'no-cache'});
 initialResponse.catch(()=>{});
 let configs={W:w,CPR:cpr,ORANGE:orange};
 try{const runtime=dailyConfigsFromRegistry(await loadReportRegistry(),configs);if(Object.keys(runtime).length)configs=runtime}catch(error){console.warn('Report registry unavailable',error.message)}
-const query=new URLSearchParams(location.search),tenant=configs[query.get('tenant')]?query.get('tenant'):configs.W?'W':Object.keys(configs)[0];
+configs=Object.fromEntries(Object.entries(configs).filter(([id])=>myOrgs.includes(id)));
+const query=new URLSearchParams(location.search),tenant=configs[requestedTenant]?requestedTenant:Object.keys(configs)[0];
+if(!tenant){document.body.textContent='Дневной отчёт пока недоступен.';throw Error('No daily report')}
 // The registry supplies display metadata (names/accounts) only. The actual data_url is
 // always the authorized endpoint, regardless of what data_url the registry (or any
 // future runtime config) happens to carry — a tenant's snapshot is never fetched from
