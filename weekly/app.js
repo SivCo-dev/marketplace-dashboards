@@ -1,19 +1,12 @@
 import { ensureSession, makeAuthedFetch, mountAuthBadge } from '../shared/auth-dev.js';
+import { getSupabase } from '../shared/supabase-client-dev.js?v=20261012authpathfix1';
 await ensureSession();
 const authedFetch = makeAuthedFetch({ onAccessDenied: () => {} });
 mountAuthBadge();
 (function () {
   'use strict';
   var PAYOUT_LAG = 17; // days from week start to payout date, as in the agreed mockup (Н39 21 сен -> 8 окт)
-  var ACCOUNTS = [
-    { id: 'ozon_w', org: 'W', market: 'OZON', name: 'W · Ozon W' },
-    { id: 'ozon_cpr', org: 'CPR', market: 'OZON', name: 'CPR · Ozon CPR' },
-    { id: 'ozon_orange_ipt', org: 'ORANGE', market: 'OZON', name: 'Orange · Ozon · IPT' },
-    { id: 'ozon_orange_bond', org: 'ORANGE', market: 'OZON', name: 'Orange · Ozon · BOND' },
-    { id: 'ozon_orange_psk', org: 'ORANGE', market: 'OZON', name: 'Orange · Ozon · PSK' },
-    { id: 'ozon_orange_ipch', org: 'ORANGE', market: 'OZON', name: 'Orange · Ozon · IPCH' }
-  ];
-  var ORGS = ['W', 'CPR', 'ORANGE'];
+  var ACCOUNTS = [], ORGS = [], generation = 0;
   var MARKET_LABELS = { OZON: 'Ozon', WB: 'WB', YANDEX: 'Яндекс.Маркет' };
   function marketOf(id) { return id.indexOf('wb_') === 0 ? 'WB' : (id.indexOf('yandex_') === 0 ? 'YANDEX' : 'OZON'); }
   function isOzon(id) { return marketOf(id) === 'OZON'; }
@@ -35,7 +28,7 @@ mountAuthBadge();
   var flat = null;       // flat[week] = [row objects], built lazily
   var by = null;         // by[acc|sku][week] = row object
   var dirty = true, histInit = false;
-  var state = { org: 'W', acc: 'ALL', market: 'ALL', cat: 'ALL', week: null, open: { promotion: true, other: false }, skuOpen: null, showAll: false, fatal: null };
+  var state = { org: null, acc: 'ALL', market: 'ALL', cat: 'ALL', week: null, open: { promotion: true, other: false }, skuOpen: null, showAll: false, fatal: null };
 
   /* ---------- helpers ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -79,7 +72,7 @@ mountAuthBadge();
 
   /* ---------- data access: authenticated weekly-data-auth-dev ---------- */
   var BASE = 'https://tcefrvybgulcwwsdarcw.supabase.co/functions/v1/weekly-data-auth-dev';
-  var cache = {};
+  var builtAt = '';
   function errText(e) {
     var c = e && e.code;
     if (c === 403) return 'Нет доступа к организации ' + state.org + '. Выберите другую организацию или попросите доступ';
@@ -89,6 +82,8 @@ mountAuthBadge();
     return 'Не удалось загрузить данные (' + (c || 'ошибка сети') + ')';
   }
   function applyData(d) {
+    if (d.tenant_id !== state.org || !Array.isArray(d.accounts)) throw {code:'parse'};
+    builtAt = d.generated_at ? new Date(d.generated_at).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}) : '';
     G = {}; var ws = {};
     d.groups.forEach(function (r) { var a = r[0], w = r[1]; ws[w] = 1; G[a] = G[a] || {}; G[a][w] = G[a][w] || {}; G[a][w][r[2]] = +r[3]; });
     weeks = Object.keys(ws).sort();
@@ -100,8 +95,8 @@ mountAuthBadge();
     d.accounts.forEach(function (a) {
       rowsAcc[a] = []; loaded[a] = true;
       if (!ACCOUNTS.some(function (x) { return x.id === a; })) {
-        var mk = marketOf(a), cab = a.replace(/^(ozon|wb|yandex)_[a-z]+_/, '').toUpperCase();
-        ACCOUNTS.push({ id: a, org: state.org, market: mk, name: state.org + ' · ' + MARKET_LABELS[mk] + ' · ' + cab });
+        var mk = marketOf(a), cab = a.replace(/^(ozon|wb|yandex)_/,'').toUpperCase().replace(state.org+'_','');
+        ACCOUNTS.push({ id: a, org: state.org, market: mk, name: MARKET_LABELS[mk] + ' · ' + cab });
       }
     });
     d.skus.forEach(function (r) { (rowsAcc[r[22]] = rowsAcc[r[22]] || []).push(r); });
@@ -113,17 +108,19 @@ mountAuthBadge();
     dirty = true; flat = null;
   }
   function loadAll(fresh) {
+    var seq=++generation;
+    ACCOUNTS=[]; rowsAcc={}; loaded={}; flat=null; G={}; CAT={}; T=[]; dirty=true; builtAt='';
     status = { group: 'wait', types: 'wait', cats: 'wait' }; weeks = []; state.fatal = null; render();
     var org = state.org;
-    if (!fresh && cache[org]) { applyData(cache[org]); render(); return; }
+    if (!org || !ORGS.includes(org)) { state.fatal='Нет доступных организаций'; render(); return; }
     authedFetch(BASE + '?tenant=' + encodeURIComponent(org), { cache: 'no-store' }).then(function (r) {
       if (!r.ok) return Promise.reject({ code: r.status });
       return r.json().catch(function () { return Promise.reject({ code: 'parse' }); });
     }).then(function (d) {
       if (!d || d.contract_version !== 'weekly-finance-v2') return Promise.reject({ code: 'parse' });
-      if (org !== state.org) return;
-      cache[org] = d; applyData(d); render();
-    }).catch(function (e) { if (org !== state.org) return; state.fatal = errText(e); render(); });
+      if (seq !== generation || org !== state.org) return;
+      applyData(d); if(!weeks.length) state.fatal='За выбранный период данных нет'; render();
+    }).catch(function (e) { if (seq !== generation || org !== state.org) return; state.fatal = errText(e); render(); });
   }
 
   /* ---------- SKU index ---------- */
@@ -504,7 +501,7 @@ mountAuthBadge();
     var app = document.getElementById('app'); if (!app) return;
     if (!weeks.length) {
       var msg = state.fatal;
-      app.innerHTML = '<div class="notice"><div>' + (msg ? esc(msg) : 'Загружаю финансовые данные…') + '</div>' + (msg ? '<button type="button" class="more" data-act="reload">Повторить</button>' : '') + '</div>' + statusChips();
+      app.innerHTML = '<div class="notice"><div>' + (msg ? esc(msg) : 'Загружаю финансовые данные…') + '</div>' + (msg ? '<button type="button" class="more" data-act="reload">Повторить</button>' : '') + '</div>';
       return;
     }
     var accs = scopeAccs();
@@ -527,7 +524,7 @@ mountAuthBadge();
     h += skuBlock(B);
     h += payoutsBlock(B);
     h += reconBlock(B);
-    h += statusChips();
+    h += statusChips() + (builtAt ? '<div class="foot">Сводка сформирована '+esc(builtAt)+' МСК</div>' : '');
     h += '<div class="foot">Источник: Ozon — weekly_ozon_expense_group_v2 / weekly_ozon_expense_sku_v2; WB — weekly_wb_expense_group_v1; Яндекс.Маркет — weekly_yandex_expense_group_v1. Для WB и Яндекс сейчас доступен верхний финансовый уровень без SKU-сверки и мастер-категорий. Данные в базе по ' + dmon(addDays(weeks[weeks.length - 1], 6)) + '. Подсветка Δ: оранжевый от +0,5 п.п., красный от +1,5 п.п.</div>';
     var fid = document.activeElement && document.activeElement.id;
     var hs = document.getElementById('weekHistScroll'); var keep = hs ? hs.scrollLeft : null; var wasInit = histInit;
@@ -562,7 +559,7 @@ mountAuthBadge();
     else if (act === 'next' && ci < weeks.length - 1) { state.week = weeks[ci + 1]; state.skuOpen = null; }
     else if (act === 'showall') state.showAll = true;
     else if (act === 'showtop') state.showAll = false;
-    else if (act === 'reload') { state.fatal = null; loadAll(true); return; }
+    else if (act === 'reload') { state.fatal = null; start(); return; }
     render();
   });
   document.addEventListener('change', function (e) {
@@ -576,7 +573,14 @@ mountAuthBadge();
     render();
   });
 
-  function start() {
+  async function start() {
+    try {
+      const client=await getSupabase();
+      const {data,error}=await client.rpc('my_dashboard_tenants_v3');
+      if(error||!Array.isArray(data)) throw Error();
+      ORGS=data.filter(x=>/^[A-Z0-9_-]{1,32}$/.test(x));
+    } catch(e) { state.fatal='Не удалось проверить доступ. Повторите загрузку.';render();return; }
+    state.org=ORGS[0]||null;
     var t = (new URLSearchParams(location.search).get('tenant') || '').toUpperCase();
     if (ORGS.indexOf(t) >= 0) state.org = t;
     state.acc = 'ALL'; state.market = 'ALL';
