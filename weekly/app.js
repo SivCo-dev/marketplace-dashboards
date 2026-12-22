@@ -23,6 +23,7 @@ mountAuthBadge();
     { n: 'Продвижение', d: X.dP, a: X.aP }, { n: 'Начисления без разбивки по SKU', d: X.dO, a: X.aO }
   ];
 
+  Object.entries(detailedLabels).forEach(([k,n])=>ART.push({n,d:'direct_'+k,a:'shared_'+k,k}));
   var G = {}, weeks = [], T = [], CAT = {}, status = {}, MARKETS = ['OZON'];
   var rowsAcc = {};      // acc -> array of raw SKU rows (merged chunks)
   var loaded = {};       // acc -> true when all chunks arrived
@@ -105,6 +106,22 @@ mountAuthBadge();
       }
     });
     EXP_GROUPS=EXP_GROUPS.slice(0,7).concat(Object.keys(detailedLabels));
+    const skuFees={},pools={};
+    function addFee(target,key,k,v){
+      const bag=target[key] ||= {};
+      bag[k]=(bag[k]||0)+Number(v);
+    }
+    (d.fee_sku||[]).forEach(([a,w,sku,k,v])=>addFee(skuFees,[a,w,sku],k,v));
+    T.forEach(([a,w,g,id,shared,v])=>{if(g==='other'&&+shared===1)addFee(pools,[a,w],byCode[id]||'unverified',v)});
+    d.skus.forEach(r=>{
+      const a=r[22],w=r[0];
+      for(const [idx,prefix,bag] of [[7,'direct_',skuFees[[a,w,r[1]]]], [12,'shared_',pools[[a,w]]]]){
+        const sum=Object.values(bag||{}).reduce((a,b)=>a+b,0);
+        const ok=idx===7?Math.abs(sum-r[idx])<.005:Math.abs(sum)>.004;
+        for(const k of Object.keys(detailedLabels))r[prefix+k]=ok?(bag?.[k]||0)*(idx===7?1:r[idx]/sum):0;
+        if(ok)r[idx]=0;
+      }
+    });
     CAT = {}; d.cats.forEach(function (r) { CAT[r[0] + '|' + r[1]] = { cat: r[2] || NOCAT, art: r[3] }; });
     MARKETS = (d.marketplaces && d.marketplaces.length) ? d.marketplaces : ['OZON'];
     rowsAcc = {}; loaded = {};
@@ -175,7 +192,7 @@ mountAuthBadge();
           if (!inScope(o, set, cat)) return;
           sales[i] += o.sa; retS[i] += o.ra; comp[i] += o.comp;
           exp.commission[i] -= o.dC + o.aC; exp.logistics[i] -= o.dL + o.aL; exp.fbo[i] -= o.dF + o.aF; exp.storage[i] -= o.dS + o.aS;
-          exp.promotion[i] -= o.dP + o.aP; exp.other[i] -= o.dO + o.aO; exp.unmapped[i] -= o.unm;
+          exp.promotion[i] -= o.dP + o.aP; ART.forEach(a=>{if(a.k)exp[a.k][i]-=o.raw[a.d]+o.raw[a.a]}); exp.other[i] -= o.dO + o.aO; exp.unmapped[i] -= o.unm;
         });
       });
     }
@@ -433,7 +450,7 @@ mountAuthBadge();
       return { n: a.n, tot: tot, n0: n, c: c, d: d, t: tones(d == null ? 0 : d), kind: kind, exact: kind === 'точная' };
     });
     if (Math.abs(o.unm) > 0.004) arts.push({ n: 'Не классифицировано', tot: -o.unm, n0: null, c: o.net > 0 ? -o.unm / o.net * 100 : null, d: null, t: tones(0), kind: 'расчёт', exact: false });
-    var trows = arts.map(function (z) {
+    var trows = arts.filter(z=>Math.abs(z.tot)>=.005||Math.abs(z.n0||0)>.005).map(function (z) {
       return '<tr style="border-top:1px solid var(--line);text-align:right"><td class="lft" style="padding:6px 6px 6px 0">' + z.n + ' <span class="tag" style="background:' + (z.exact ? 'var(--chip)' : 'var(--soft)') + ';color:' + (z.exact ? 'var(--accent-ink)' : 'var(--mute)') + '">' + z.kind + '</span></td>' +
         '<td style="padding:6px;color:var(--mute)">' + (z.n0 == null ? '—' : pct(z.n0)) + '</td><td style="padding:6px">' + (z.c == null ? '—' : pct(z.c)) + '</td>' +
         '<td style="padding:3px 6px">' + (z.d == null ? '' : '<span class="badge" style="min-width:0;padding:2px 6px;border-radius:5px;background:' + z.t.bg + ';color:' + z.t.fg + '">' + pp(z.d) + '</span>') + '</td>' +
