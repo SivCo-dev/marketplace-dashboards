@@ -5,7 +5,7 @@ const TENANTS=["W","CPR","ORANGE"];
 import {MONTHS} from "./config.js?v=20261004periods";
 const MARKETS=["ALL","OZON","WB","YANDEX"];
 const YM=["payment","quality","service_delta","bonus_delta"];
-const FEES=["late_ship","slot_fee","penalties","recycling","financing","insurance","handling","service_adjust","comp_adjust","warehouse_out","crossdock","inbound","loyalty","wb_ads","subscription","unverified"];
+const FEES=["allocation_rounding","late_ship","slot_fee","penalties","recycling","financing","insurance","handling","service_adjust","comp_adjust","warehouse_out","crossdock","inbound","loyalty","wb_ads","subscription","unverified"];
 const GROUPS=[...FEES,...YM,"commission","logistics","storage","promotion","other"];
 const n=value=>Number(value||0);
 const nullable=value=>value==null||value===""||!Number.isFinite(Number(value))?null:Number(value);
@@ -43,6 +43,7 @@ function adaptRow(row,scope){
  const operationalUnits=importedReturns+writeoffs;
  const incomeUnits=n(row.income_units??(netSoldUnits+operationalUnits));
  return {
+  cost_basis:row.cost_basis??null,
   ym_service_split:row.ym_service_split??null,
   row_id:[row.account_id,row.marketplace,row.sku].join("|"),
   product_id:null,
