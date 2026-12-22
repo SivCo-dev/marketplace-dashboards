@@ -31,6 +31,7 @@ const pct=(a,b)=>a==null||b==null?null:num(b)?(num(a)/num(b)-1)*100:null;
 const delta=v=>v==null?'<span class="muted">Нет сопоставимой истории</span>':'<span class="'+(v<0?'negative':'positive')+'">'+(v<0?'↓ ':'↑ ')+Math.abs(v).toFixed(1)+'%</span>';
 const date=v=>String(v||'').slice(8,10)+'.'+String(v||'').slice(5,7);
 let view,focus='all',breakdown=null,limit=25,lastFocus;const skuLocal={masterCategory:'ALL',marketplace:'ALL',brand:'ALL',stock:'ALL',q:''};let skuSort={key:'gmv',dir:'desc'};
+let buyoutData=null;
 const pending=startDashboard(config); // Shared calculations, canonical SKU mapping and SKU card economics.
 mountAuthBadge();
 const shell=document.querySelector('.shell'),header=document.querySelector('.header');
@@ -75,6 +76,27 @@ $('skuSearch').oninput=()=>{skuLocal.q=$('skuSearch').value.trim().toLowerCase()
 $('allSkuHead').onclick=e=>{const b=e.target.closest('[data-sort]');if(!b)return;const key=b.dataset.sort;skuSort={key,dir:skuSort.key===key&&skuSort.dir==='desc'?'asc':'desc'};renderSkuTable(view)};
 shell.insertAdjacentHTML('beforeend','<footer class="page-footer"><span>Данные из текущих сохранённых отчётов V2</span>'+({ORANGE:'../',W:'../w.html',CPR:'../cpr.html'}[tenant]?'<a href="'+{ORANGE:'../',W:'../w.html',CPR:'../cpr.html'}[tenant]+'">Открыть прежний ежедневный дашборд ↗</a>':'')+'</footer>');
 await pending;
+function showBuyouts(data){
+ const panel=$('dailyBuyouts');if(!panel||!data)return;
+ const f=data.filters;
+ panel.hidden=true;panel.textContent='';
+ if(!['ALL','OZON'].includes(f.marketplace)||!data.currentDates.some(d=>d>='2026-09-01'))return;
+ if(!Array.isArray(buyoutData)){if(buyoutData===false){panel.hidden=false;panel.textContent='Не удалось загрузить выкупы Ozon.'}return}
+ const visible=new Set(data.skuRows.filter(x=>(x.marketplace||'OZON')==='OZON').map(x=>[x.report_date,x.cabinet,x.sku].join('|')));
+ let units=0,sales=0,paid=0;
+ for(const [date,acc,sku,n,v,p,cab] of buyoutData){
+  if(!visible.has([date,cab,sku].join('|')))continue;
+  units+=Number(n);sales+=Number(v);paid+=Number(p)
+ }
+ if(!units)return;
+ panel.hidden=false;
+ panel.textContent='Выкупы Ozon по дате заказа · '+fmt(units)+' шт. · по цене продавца '+money(sales)+' · начислено '+money(paid)+' до логистики и других расходов. В оборот повторно не добавляются.';
+}
+if($('dailyContext')){
+ const panel=document.createElement('div');panel.id='dailyBuyouts';panel.className='muted';panel.hidden=true;
+ $('dailyContext').parentElement.after(panel);
+ (async()=>{try{const {data,error}=await (await getMembershipClient()).rpc('margix_daily_buyouts_v1',{p_tenant:tenant});buyoutData=error?false:data}catch{buyoutData=false}showBuyouts(view)})();
+}
 document.title=config.display_name+' · Ежедневный отчёт';
 function renderBreakdown(data){
  if(!data)return;
@@ -164,7 +186,7 @@ function renderSkuTable(data){
  $('showMore').hidden=limit>=list.length;
 }
 function paint(data){
- if(!data||!$('focusTabs'))return;view=data;
+ if(!data||!$('focusTabs'))return;view=data;showBuyouts(data);
  const {current:c,previous:p,skus,currentDates:days,live,payload}=data;
  const problemSkus=data.problemSkus||skus.filter(a=>a.risk.level>0),risks=problemSkus,critical=problemSkus.filter(a=>a.risk.level===3).length;
  const ads=typeof globalThis.getPeriodAdTotals==='function'?globalThis.getPeriodAdTotals():{spend:0,sources:[]};
