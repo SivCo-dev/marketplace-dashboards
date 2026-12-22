@@ -1,0 +1,143 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MARGIX 3.0 DEV · Финансы</title>
+<style>select{appearance:none;padding-right:28px!important;background-image:linear-gradient(45deg,transparent 50%,#44685c 50%),linear-gradient(135deg,#44685c 50%,transparent 50%)!important;background-position:right 15px center,right 10px center!important;background-size:5px 5px!important;background-repeat:no-repeat!important}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% 0,#e3ede4,transparent 55%),#f5f5ef;color:#192f29;font:14px/1.45 Arial,sans-serif;font-variant-numeric:tabular-nums;min-height:100vh}header,.row,.bar,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#173830;color:white;padding:15px 4%;gap:16px}header b{font-size:21px;letter-spacing:2px}header small{color:#c7e5cd}header svg{vertical-align:middle;margin-right:8px}.push{margin-left:auto}main{max-width:1710px;width:93%;margin:26px auto}button,select,input{font:inherit;color:inherit;padding:10px 13px;border:1px solid #d6dfd8;background:#ffffffce;border-radius:10px;cursor:pointer}input{cursor:text}button:hover,select:hover{border-color:#77988b}header button{background:#ffffff12;border-color:#ffffff30}label,small,.muted,th{font-size:12px;color:#60756d;font-weight:400}label select{display:block;color:#19352c;font-size:14px;margin-top:4px}h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:18px}h3{font-size:15px}p{margin-top:5px}.bar{align-items:end;margin-bottom:20px}.grid,.pair{display:grid;grid-template-columns:repeat(5,1fr);gap:13px;margin:16px 0}.pair{grid-template-columns:1.2fr 1fr}.box,article{background:#ffffffd9;border:1px solid #fff;box-shadow:0 3px 14px #2c483509,0 0 0 1px #253c3010;border-radius:18px;padding:20px;min-width:0}article strong{font-size:clamp(20px,1.7vw,32px);letter-spacing:-.7px;display:block;margin:10px 0 6px;white-space:nowrap}article:nth-child(3){background:linear-gradient(125deg,#194639,#2a594b);color:white}article:nth-child(3) small{color:#d3e4de}article small{display:block;margin-top:7px}.tag,.up,.down,.flat{padding:4px 8px;border-radius:7px;font-size:12px;display:inline-block;white-space:nowrap}.tag,.up{color:#186045;background:#e1f1e7}.down{color:#a03930;background:#fae9e3}.flat{background:#edf0ed;color:#56685f}.warn{color:#855612;background:#fff2d6;padding:10px;border-radius:9px;margin:10px 0}.flow{margin:15px 0}.track{height:8px;margin:6px 0 3px;background:#edf0eb;border-radius:6px}.track i{display:block;height:100%;border-radius:6px;background:#497b66}.track.old{height:5px;margin:0}.old i{background:#b4c3b4}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right}td,th{padding:12px 9px;border-bottom:1px solid #e8ede7}th{background:#f7f9f5;position:sticky;top:0;z-index:1}td:first-child,th:first-child{text-align:left}td small,td span{display:block}td small{max-width:215px;text-overflow:ellipsis;overflow:hidden}tr[data-i]{cursor:pointer}tr[data-i]:hover{background:#f2f7ef}.scroll{overflow:auto;max-height:68vh;margin-top:14px}nav{gap:4px;margin:16px 0}nav button{background:transparent;border:0}nav .sel,.sel{background:#204b3d;color:white}dialog{border:none;background:#f6f7f2;color:inherit;padding:24px;width:min(820px,96vw);max-height:96dvh;border-radius:20px}dialog::backdrop{background:#122c2466;backdrop-filter:blur(4px)}#side{margin:0;width:min(330px,94vw);height:100dvh;max-height:100dvh;border-radius:0 20px 20px 0}#side label{display:block;margin:23px 0}#side select{width:100%}dialog .grid{grid-template-columns:repeat(3,1fr)}dialog article{padding:13px}dialog article strong{font-size:22px}#msg{color:#735626}.box+.box{margin-top:14px}.pair .box{margin:0}.box b{font-weight:600}footer{margin:20px 0}.mark{font-size:11px;letter-spacing:1px;color:#b9e6d2;border:1px solid #ffffff40;border-radius:6px;padding:3px 7px}
+@media(max-width:1150px){.grid{grid-template-columns:repeat(3,1fr)}.pair{grid-template-columns:1fr}}@media(max-width:720px){main{width:94%;margin:16px auto}header{gap:7px}header small{display:none}.grid,dialog .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.box,article,dialog{padding:12px}.bar .push{margin:0}.bar>div{width:100%}.bar{gap:6px}.bar select,input{max-width:100%;padding:8px}article strong,dialog article strong{font-size:18px}.tag,.up,.down,.flat{font-size:11px;padding:3px 4px}h1{font-size:25px}td{padding:10px 5px}header b{font-size:16px}header button{padding:7px}td small{max-width:125px}.row{gap:6px}}
+</style>
+<header><button id="menu" aria-label="Фильтры">☰</button><b><svg width="30" height="24" viewBox="0 0 30 24"><path d="M2 22V10L10 17V6L18 13L28 2V22" fill="none" stroke="#abd6b6" stroke-width="3"/></svg>MARGIX</b><span class="mark">3.0 DEV</span><small class="push" id="mode">Финансы · По месяцам</small></header>
+<main><div class="bar"><div><h1>Финансы</h1><p id="subtitle" class="muted"></p></div><label class="push">Организация<select id="org"></select></label><label>Период<select id="period"></select></label><label>Сравнить с<select id="base"></select></label><button id="filters">Фильтры</button></div><div id="msg" role="status"></div><div id="report"></div></main>
+<dialog id="side"><div class="row"><h2>Фильтры</h2><button class="push" data-close>✕</button></div><label>Маркетплейс<select id="market"></select></label><label>Кабинет<select id="account"></select></label><label>Категория<select id="category"></select></label><button id="reset">Сбросить</button> <button class="sel" data-close>Готово</button></dialog>
+<dialog id="card"></dialog>
+<script type="module">
+const $=id=>document.getElementById(id),esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const [org,period,base,market,account,category,report,msg,card,side]=['org','period','base','market','account','category','report','msg','card','side'].map($)
+let tenants,months,get,seq=0,A,B,rows=[],sort='paid',view=0,search='',focus='all',locked=false
+// live-start
+import {ensureSession,makeAuthedFetch,logout} from '../shared/auth-dev.js?v=20261012authpathfix1'
+import {getSupabase} from '../shared/supabase-client-dev.js?v=20261012authpathfix1'
+import {MONTHS,TENANTS} from '../monthly/config.js?v=20261004periods'
+msg.textContent='Проверяем доступ…'
+await ensureSession()
+const {data,error}=await (await getSupabase()).rpc('my_dashboard_tenants_v3')
+if(error||!Array.isArray(data)||!data.some(t=>Object.hasOwn(TENANTS,t))){msg.textContent='Нет доступа к отчётам';throw Error('Access')}
+tenants=data.filter(t=>Object.hasOwn(TENANTS,t))
+months=MONTHS.filter(m=>m>='2026-09')
+const api=makeAuthedFetch(),cache=new Map()
+$('mode').insertAdjacentHTML('afterend','<button id="exit">Выйти</button>')
+$('exit').onclick=()=>logout()
+get=async (t,m)=>{
+ const key=t+'|'+m,hit=cache.get(key)
+ if(hit&&Date.now()-hit.time<120000)return hit.val
+ const r=await api('https://tcefrvybgulcwwsdarcw.supabase.co/functions/v1/monthly-data-auth-dev?'+new URLSearchParams({tenant:t,month:m,marketplace:'ALL'}),{cache:'no-store',signal:AbortSignal.timeout(60000)})
+ if(!r.ok)throw Error('Ошибка '+r.status)
+ const j=await r.json()
+ if(j.metadata?.tenant_id!==t||j.metadata?.month?.slice(0,7)!==m||j.contract_version!=='monthly-scope-v2.2')throw Error('Scope')
+ const val=[j.metadata.finance_status??j.period_state?.status,j.totals,j.business_economics,(j.sku||[]).map(x=>[x.sku,x.article,x.product_name,x.master_category,x.marketplace,x.cabinet||x.account_id,x.sales,x.returns,x.net_sales,x.sold_units,x.income_units,x.final_with_compensation,x.profit_after_business,x.accepted_display_cogs,x.net_compensation_amount??x.compensation_amount,...['commission','logistics','promotion'].map(k=>Number(x[k]||0)+Number(x['allocated_'+k]||0)),x.return_operations])]
+ cache.set(key,{time:Date.now(),val});return val
+}
+// live-end
+const labels={sales:'Продажи',units:'Продано нетто',paid:'Получено от МП',unit:'Получено / шт.',yield:'Доля полученного',margin:'Рентабельность',profit:'Прибыль',returns:'Возвраты',net:'Выручка нетто',fee:'Комиссия',log:'Логистика',ads:'Продвижение',comp:'Компенсации',cost:'Себестоимость',expenses:'Расходы МП',back:'Возвраты, шт.',rate:'Доля расходов',profitUnit:'Прибыль / шт.'}
+const pct=['yield','margin','rate'],money=k=>!pct.includes(k)&&!['units','back'].includes(k)
+const fmt=(n,d=0)=>n==null?'—':Number(n).toLocaleString('ru-RU',{maximumFractionDigits:d})
+const num=(n,k,full=false)=>n==null?'—':fmt(n,pct.includes(k)?2:full?2:0)+(money(k)?' ₽':pct.includes(k)?'%':' шт.')
+const ratio=(x,y,m=1)=>x==null||!(y>0)?null:x/y*m
+function summary(r,d){
+ if(!r.length)return null
+ const sum=(i,strict=false)=>strict&&r.some(x=>x[i]==null)?null:r.reduce((s,x)=>s+Number(x[i]??0),0)
+ const t=d?.[1],b=d?.[2],paid=t?t.result:sum(11,true),net=t?t.net_sales:sum(8),sales=t?t.sales:sum(6),comp=t?t.compensation:sum(14),profit=b?b.profit_after_business:sum(12,true),units=sum(9),income=r.reduce((s,x)=>s+Number(x[10]??x[9]),0)
+ const expenses=paid==null?null:paid-net-(comp??0)
+ return {sales,net,units,paid,profit,comp,expenses,unit:ratio(paid,income),yield:ratio(paid,net,100),margin:ratio(profit,net,100),profitUnit:ratio(profit,income),rate:ratio(expenses==null?null:-expenses,sales,100),returns:t?t.returns:sum(7),fee:t?t.commission:sum(15),log:t?t.logistics:sum(16),ads:t?t.promotion:sum(17),cost:b?b.cogs:sum(13,true),back:sum(18,true)}
+}
+function change(a,b,k){
+ if(a==null||b==null)return '<small>'+(a==null&&b==null?'Нет данных':a==null?'Нет значения':'Нет базы')+'</small>'
+ const d=Math.round((a-b)*100)/100,sign=d>0?'+':'',good=['rate','back','cost'].includes(k)?-d:d
+ const text=pct.includes(k)?sign+fmt(d,2)+' п.п.':sign+num(d,k,Math.abs(d)<1)+(b<0&&a>0?' · выход в плюс':b>0&&a<0?' · выход в минус':b===0?(d?' · база 0':''):' · '+sign+fmt(100*d/Math.abs(b),1)+'%')
+ return '<span class="'+(good>0?'up':good<0?'down':'flat')+'">'+text+'</span>'
+}
+const month=m=>new Date(m+'-01T12:00:00').toLocaleString('ru-RU',{month:'long',year:'numeric'}).replace(' г.','')
+const choices=(el,values,label=x=>x,selected=el.value)=>{el.innerHTML=values.map(v=>'<option value="'+esc(v)+'">'+esc(label(v))+'</option>').join('');if(values.includes(selected))el.value=selected}
+choices(org,tenants,t=>t==='ORANGE'?'Orange':t,'ORANGE')
+choices(period,months,month,months[1]||months[0])
+function bases(){let prev=months[months.indexOf(period.value)+1]||months.at(-2);choices(base,months.filter(m=>m!==period.value),month,locked&&base.value!==period.value?base.value:prev)}
+bases()
+function updateFilters(clear=false){
+ let list=[...A[3],...(B?.[3]||[])]
+ for(const [el,i,name] of [[market,4,'Все площадки'],[account,5,'Все кабинеты'],[category,3,'Все категории']]){
+ choices(el,['',...new Set(list.map(x=>x[i]).filter(Boolean).sort())],x=>x||name,clear?'':el.value)
+ if(el.value)list=list.filter(x=>x[i]===el.value)
+ }
+ $('filters').textContent='Фильтры'+([market,account,category].filter(x=>x.value).length?' • '+[market,account,category].filter(x=>x.value).length:'')
+}
+async function load(clear=false){
+ const n=++seq
+ card.close();side.close();report.innerHTML='';$('subtitle').textContent='';msg.textContent='Загружаем отчёты…';A=B=null
+ const [a,b]=await Promise.allSettled([get(org.value,period.value),get(org.value,base.value)])
+ if(n!==seq)return
+ const ok=x=>x.value?.[3]?.length&&x.value[0]!=='MISSING'
+ if(!ok(a)){msg.innerHTML=(a.reason?'Ошибка загрузки':'Нет данных за этот период')+' <button id="retry">Повторить</button>';$('retry').onclick=()=>load(true);return}
+ A=a.value;B=ok(b)?b.value:null
+ msg.innerHTML=B?'':'Сравнение недоступно. '+(b.reason?'Ошибка загрузки.':'Нет данных за выбранный месяц.')+' <button id="retry">Повторить</button>'
+ if($('retry'))$('retry').onclick=()=>load()
+ for(const d of [A,B])for(const x of d?.[3]||[])x[5]=String(x[5]||'').replace(/^ozon_orange_|^Market /i,'').toUpperCase()
+ updateFilters(clear);render()
+}
+org.onchange=()=>{search='';focus='all';load(true)}
+period.onchange=()=>{bases();load()}
+base.onchange=()=>{locked=true;load()}
+$('menu').onclick=$('filters').onclick=()=>{if(A)side.showModal()}
+for(let f of [market,account,category])f.onchange=()=>{updateFilters();render()}
+$('reset').onclick=()=>{updateFilters(true);render()}
+document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.target.closest('dialog').close()})
+const keys=['sales','returns','net','units','back','fee','log','ads','expenses','rate','comp','paid','unit','yield','cost','profit','profitUnit','margin']
+function cards(a,b,ks){return '<div class="grid">'+ks.map(k=>'<article>'+labels[k]+'<strong>'+num(a?.[k],k)+'</strong>'+change(a?.[k],b?.[k],k)+'<small>Было '+num(b?.[k],k)+'</small></article>').join('')+'</div>'}
+function details(a,b,ks=keys){return '<div class="scroll"><table><thead><tr><th>Показатель</th><th>'+month(period.value)+'</th><th>'+month(base.value)+'</th><th>Изменение</th></tr></thead><tbody>'+ks.filter(k=>a?.[k]!=null||b?.[k]!=null).map(k=>'<tr><td>'+labels[k]+'</td><td><b>'+num(a?.[k],k,true)+'</b></td><td>'+num(b?.[k],k,true)+'</td><td>'+change(a?.[k],b?.[k],k)+'</td></tr>').join('')+'</tbody></table></div>'}
+function group(x,y,i){
+ const map=new Map()
+ for(const [list,field] of [[x,'x'],[y,'y']])for(const r of list){
+ const id=r[i]||r[1]||'—'
+ if(!map.has(id))map.set(id,{id,x:[],y:[],name:r[1]||id,title:r[2]||''})
+ map.get(id)[field].push(r)
+ }
+ return [...map.values()].map(g=>({...g,a:summary(g.x),b:summary(g.y)}))
+}
+function breakdown(x,y,i){return group(x,y,i).map(g=>'<h3 style="margin-top:20px">'+esc(g.id)+'</h3>'+details(g.a,g.b,['sales','units','fee','paid','unit','yield','profit','margin'])).join('')}
+function render(){
+ const pick=d=>(d?.[3]||[]).filter(r=>(!market.value||r[4]===market.value)&&(!account.value||r[5]===account.value)&&(!category.value||r[3]===category.value))
+ const x=pick(A),y=pick(B),all=!market.value&&!account.value&&!category.value,a=summary(x,all?A:null),b=summary(y,all?B:null)
+ rows=group(x,y,0)
+ $('subtitle').textContent=[market.value,account.value,category.value].filter(Boolean).join(' · ')||'Все площадки и кабинеты'
+ const warn=[A,B].map((d,i)=>d&&d[0]!=='ACCEPTED_CLOSED'?month(i?base.value:period.value):'').filter(Boolean)
+ report.innerHTML=(warn.length?'<div class="warn">Предварительные данные за '+warn.join(', ')+'. Сравниваются суммы за доступную часть каждого месяца без прогноза.</div>':'')+'<div class="row"><span class="tag">'+month(period.value)+'</span> / '+month(base.value)+(a?.profit==null&&a?'<small class="push">Прибыль недоступна · неполные данные о затратах</small>':'')+'</div>'+
+ cards(a,b,['sales','units','paid','unit',a?.margin!=null&&b?.margin!=null?'margin':'yield'])+
+ '<div class="pair"><section class="box"><h2>От продаж до результата</h2><p class="muted">Тёмная полоса — '+month(period.value)+', светлая — '+month(base.value)+'</p>'+
+ ['sales','net','paid',...(a?.profit!=null?['profit']:[])].map(k=>{
+ const max=Math.max(1,Math.abs(a?.sales||0),Math.abs(b?.sales||0),Math.abs(a?.[k]||0),Math.abs(b?.[k]||0))
+ return '<div class="flow"><div class="row">'+labels[k]+'<b class="push">'+num(a?.[k],k)+'</b><small>'+num(b?.[k],k)+'</small></div>'+[a,b].map((d,i)=>'<div class="track '+(i?'old':'')+'"><i style="width:'+Math.abs(d?.[k]||0)*100/max+'%;'+(d?.[k]<0?'background:#c47d68':'')+'"></i></div>').join('')+'</div>'
+ }).join('')+'</section><section class="box"><div class="row"><h2>Что изменилось</h2><button class="push" id="more">Все показатели</button></div>'+details(a,b,['returns','fee','log','ads','rate'])+'</section></div>'+
+ '<section class="box"><div class="row"><h2>Товары</h2><span id="count" class="tag"></span><input id="search" class="push" placeholder="Артикул, SKU, название" aria-label="Поиск"><select aria-label="Динамика" id="focus"><option value="all">Все товары</option><option value="up">Рост продаж</option><option value="down">Спад продаж</option><option value="lost">Только в базе сравнения</option><option value="new">Только в отчётном месяце</option></select><select id="sort" aria-label="Сортировка"></select></div><nav id="tabs"></nav><div id="list"></div></section><footer class="muted">Получено от МП с учётом компенсаций до себестоимости и бизнес-расходов. Доля полученного и рентабельность рассчитаны от выручки нетто, доля расходов — от продаж. Изменение в % рассчитано от модуля базового значения. Суммы на экране округлены.</footer>'
+ $('more').onclick=()=>openCard('Все показатели',details(a,b),x,y)
+ $('search').value=search;$('search').oninput=e=>{search=e.target.value;table()}
+ $('focus').value=focus;$('focus').onchange=e=>{focus=e.target.value;table()}
+ choices($('sort'),['paid','sales','units','unit','profit','margin','gain','loss'],k=>({gain:'Прирост, ₽',loss:'Падение, ₽'}[k]||labels[k])+' ↓',sort)
+ $('sort').onchange=e=>{sort=e.target.value;table()};table()
+}
+function table(){
+ $('tabs').innerHTML=['Обзор','Продажи и возвраты','Расходы','Доходность'].map((s,i)=>'<button class="'+(i===view?'sel':'')+'" data-v="'+i+'">'+s+'</button>').join('')
+ const cols=[['sales','units','paid','unit','yield','profit'],['sales','returns','back','net','units'],['fee','log','ads','expenses','rate'],['paid','unit','cost','profit','profitUnit','margin']][view]
+ const score=g=>['gain','loss'].includes(sort)?g.a&&g.b?(g.a.paid-g.b.paid)*(sort==='gain'?1:-1):-Infinity:g.a?.[sort]??-Infinity
+ const list=rows.map((g,i)=>({...g,i})).filter(g=>[g.name,g.title,g.id].join(' ').toLowerCase().includes(search.toLowerCase())&&({all:true,up:g.a&&g.b&&g.a.sales>g.b.sales,down:g.a&&g.b&&g.a.sales<g.b.sales,new:B&&g.a&&!g.b,lost:!g.a&&g.b})[focus]).sort((a,b)=>score(b)-score(a))
+ $('count').textContent=list.length+' SKU за два периода'
+ $('list').innerHTML=list.length?'<div class="scroll"><table><thead><tr><th>Артикул / товар</th>'+cols.map(k=>'<th>'+labels[k]+'</th>').join('')+'</tr></thead><tbody>'+list.map(g=>'<tr data-i="'+g.i+'"><td><button style="border:none;padding:0;background:none"><b>'+esc(g.name)+'</b></button><small>'+esc(g.title)+'</small></td>'+cols.map(k=>'<td><b>'+num(g.a?.[k],k)+'</b><br>'+change(g.a?.[k],g.b?.[k],k)+'<small>Было '+num(g.b?.[k],k)+'</small></td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>По этим условиям товаров нет</p>'
+}
+function openCard(title,body,x,y,lead=''){
+ card.innerHTML='<div class="row"><h2>'+esc(title)+'</h2><button class="push" data-close>Закрыть ✕</button></div><p class="muted">'+month(period.value)+' / '+month(base.value)+'</p>'+lead+'<nav><button class="sel">Финансы</button><button>Площадки</button><button>Кабинеты</button></nav><section class="box">'+body+'</section>'
+ const btns=card.querySelectorAll('nav button')
+ btns.forEach((el,i)=>el.onclick=()=>{btns.forEach(z=>z.classList.toggle('sel',z===el));card.querySelector('section').innerHTML=i?breakdown(x,y,i===1?4:5):body})
+ card.showModal();card.scrollTop=0
+}
+report.onclick=e=>{
+ const v=e.target.closest('[data-v]'),r=e.target.closest('[data-i]')
+ if(v){view=Number(v.dataset.v);table()}
+ if(r){const g=rows[Number(r.dataset.i)];openCard(g.name,details(g.a,g.b),g.x,g.y,'<p>'+esc(g.title)+'</p><small>SKU '+esc(g.id)+'</small>'+cards(g.a,g.b,['units','unit',g.a?.profit!=null?'profit':'paid']))}
+}
+load()
+</script></html>
