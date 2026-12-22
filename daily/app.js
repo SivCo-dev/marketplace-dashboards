@@ -1,4 +1,4 @@
-import {startDashboard} from './core/dashboard-core.js?v=20261010logfb1';
+import {startDashboard} from './core/dashboard-core.js?v=20261222trend1';
 import w from '../config/w.js';
 import cpr from '../config/cpr.js';
 import orange from '../config/orange.js';
@@ -189,6 +189,6 @@ function paint(data){
  fillSkuLocalOptions(data);
  renderSkuTable(data);
  // Fill below the closed-day curve using its already calculated SVG points.
- $('trend').querySelectorAll('.daily-trend-fill').forEach(n=>n.remove());const line=$('trend').querySelector('polyline:not([stroke-dasharray])');if(line){const pts=line.getAttribute('points').split(' ');const first=pts[0].split(',')[0],last=pts.at(-1).split(',')[0];const polygon=document.createElementNS('http://www.w3.org/2000/svg','polygon');polygon.classList.add('daily-trend-fill');polygon.setAttribute('points',first+',226 '+pts.join(' ')+' '+last+',226');polygon.setAttribute('fill','#e6eddd');polygon.setAttribute('opacity','.6');line.before(polygon)}
+ $('trend').querySelectorAll('.daily-trend-fill').forEach(n=>n.remove());for(const line of $('trend').querySelectorAll('polyline:not([stroke-dasharray])')){const pts=line.getAttribute('points').split(' ');const first=pts[0].split(',')[0],last=pts.at(-1).split(',')[0];const polygon=document.createElementNS('http://www.w3.org/2000/svg','polygon');polygon.classList.add('daily-trend-fill');polygon.setAttribute('points',first+',226 '+pts.join(' ')+' '+last+',226');polygon.setAttribute('fill','#e6eddd');polygon.setAttribute('opacity','.6');line.before(polygon)}
 }
 $('rows').addEventListener('keydown',e=>{if(e.key==='Enter'){const row=e.target.closest('[data-key]');if(row){e.preventDefault();globalThis.openSku(row.dataset.key)}}});

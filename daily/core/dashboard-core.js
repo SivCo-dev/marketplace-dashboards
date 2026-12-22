@@ -357,24 +357,48 @@ function trend(){
  globalThis._trendCur=[];E("trendDayDetail").innerHTML="<span class='neu'>Оборот и штуки доступны в других режимах графика.</span>";renderTrendSummary(closedDates,previousDates);return;
  }
  let ff=currentFilters(),scope=[];if(ff.category!=="ALL")scope.push(ff.category);if(ff.brand!=="ALL")scope.push(ff.brand);if(ff.q)scope.push("поиск: "+ff.q);E("trendDesc").textContent=(mode==="gmv"?"Оборот заказов по дням":mode==="orders"?"Количество заказов по дням":"Заказанные штуки по дням")+" • LIVE не входит в расчёты"+(scope.length?" • "+scope.join(" • "):"");
- let vals=curRows.concat(prevRows).map(function(x){return N(x[field])}),max=Math.max.apply(null,[1].concat(vals)),W=900,H=260,pl=62,pr=18,pt=20,pb=34,st=(W-pl-pr)/Math.max(1,curRows.length-1);
+ // Reserve a calendar slot even when a snapshot is missing.
+ const day=d=>Date.parse(d+'T00:00:00Z')/86400000;
+ const first=curRows.length?day(curRows[0].report_date):0;
+ const slots=curRows.map(r=>day(r.report_date)-first), span=slots.at(-1)||0;
+ const missing=curRows.length?span+1-curRows.length:0;
+ const closedSlots=curRows.flatMap((r,i)=>isLiveRow(r)?[]:[slots[i]]);
+ let vals=curRows.concat(prevRows).map(function(x){return N(x[field])}),max=Math.max.apply(null,[1].concat(vals)),W=900,H=260,pl=62,pr=18,pt=20,pb=34,st=(W-pl-pr)/Math.max(1,span);
  function xp(i){return pl+i*st}function yp(v){return H-pb-(N(v)/max)*(H-pt-pb)}
  let z="",ticks=4;
  for(let t=0;t<=ticks;t++){let val=max*t/ticks,y=yp(val);z+="<line x1='"+pl+"' y1='"+y+"' x2='"+(W-pr)+"' y2='"+y+"' stroke='#eef0f3'/><text x='"+(pl-8)+"' y='"+(y+3)+"' text-anchor='end' font-size='9' fill='#667085'>"+(mode==="gmv"?Math.round(val/1000)+"k":Math.round(val))+"</text>"}
  z+="<text x='8' y='13' class='axis-label'>"+label+"</text>";
- let prev=prevRows.slice(0,closedRows.length),prevPts=prev.map(function(r,i){return xp(i)+","+yp(r[field])});
+ let prev=prevRows.slice(0,closedRows.length),prevPts=prev.map(function(r,i){return xp(closedSlots[i])+","+yp(r[field])});
  if(prevPts.length>1)z+="<polyline fill='none' stroke='var(--a)' stroke-width='3' stroke-dasharray='7 6' opacity='.24' points='"+prevPts.join(" ")+"'/>";
- prev.forEach(function(r,i){z+="<circle cx='"+xp(i)+"' cy='"+yp(r[field])+"' r='3' fill='var(--a)' opacity='.22'/>"});
- let pts=closedRows.map(function(r,i){return xp(i)+","+yp(r[field])});
- if(pts.length>1)z+="<polyline fill='none' stroke='var(--a)' stroke-width='4' points='"+pts.join(" ")+"'/>";
- curRows.forEach(function(r,i){let val=N(r[field]),live=isLiveRow(r);z+="<circle class='trend-dot' data-trend-index='"+i+"' cx='"+xp(i)+"' cy='"+yp(val)+"' r='"+(live?6:5)+"' fill='"+(live?"#f47b20":"var(--a)")+"'/><text x='"+xp(i)+"' y='"+(H-8)+"' text-anchor='middle' font-size='9' fill='#667085'>"+r.report_date.slice(5)+"</text>";if(curRows.length<=14)z+="<text x='"+xp(i)+"' y='"+Math.max(12,yp(val)-9)+"' text-anchor='middle' font-size='9' font-weight='700'>"+(mode==="gmv"?Math.round(val/1000)+"k":Math.round(val))+"</text>";if(live&&r.report_date===liveRows.at(-1)?.report_date)z+="<text x='"+xp(i)+"' y='13' text-anchor='middle' font-size='8' font-weight='800' fill='#c4320a'>LIVE</text>"});
+ prev.forEach(function(r,i){z+="<circle cx='"+xp(closedSlots[i])+"' cy='"+yp(r[field])+"' r='3' fill='var(--a)' opacity='.22'/>"});
+ // Line, markers and hit targets share the same date coordinates.
+ const coords=curRows.map((r,i)=>xp(slots[i])+","+yp(r[field]));
+ let segment=[];
+ function flush(){
+   if(segment.length>1)z+="<polyline fill='none' stroke='var(--a)' stroke-width='4' points='"+segment.join(" ")+"'/>";
+   segment=[];
+ }
+ curRows.forEach((r,i)=>{
+   if(i && slots[i]-slots[i-1]>1){
+     flush();
+     const gap=slots[i]-slots[i-1]-1;
+     const date=new Date((first+slots[i-1]+1)*86400000).toISOString().slice(5,10);
+     z+="<text x='"+xp((slots[i]+slots[i-1])/2)+"' y='"+(H-8)+"' text-anchor='middle' font-size='9' fill='#905519'>"+(gap===1?date:"−"+gap+" дн.")+"<title>Нет данных</title></text>";
+   }else if(i && (isLiveRow(r)||isLiveRow(curRows[i-1]))){
+     flush();
+     z+="<line x1='"+xp(slots[i-1])+"' x2='"+xp(slots[i])+"' y1='"+yp(curRows[i-1][field])+"' y2='"+yp(r[field])+"' stroke='#d3893e' stroke-width='2' stroke-dasharray='4 4'/>";
+   }
+   if(!isLiveRow(r))segment.push(coords[i]);
+ });
+ flush();
+ curRows.forEach(function(r,i){let val=N(r[field]),live=isLiveRow(r);z+="<circle class='trend-dot' data-trend-index='"+i+"' cx='"+xp(slots[i])+"' cy='"+yp(val)+"' r='"+(live?6:5)+"' fill='"+(live?"#f47b20":"var(--a)")+"'/><text x='"+xp(slots[i])+"' y='"+(H-8)+"' text-anchor='middle' font-size='9' fill='#667085'>"+r.report_date.slice(5)+"</text>";if(curRows.length<=14)z+="<text x='"+xp(slots[i])+"' y='"+Math.max(12,yp(val)-9)+"' text-anchor='middle' font-size='9' font-weight='700'>"+(mode==="gmv"?Math.round(val/1000)+"k":Math.round(val))+"</text>";if(live&&r.report_date===liveRows.at(-1)?.report_date)z+="<text x='"+xp(slots[i])+"' y='13' text-anchor='middle' font-size='8' font-weight='800' fill='#c4320a'>"+(r.report_date===new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'})?"LIVE":"Открыто")+"</text>"});
  E("trend").setAttribute("viewBox","0 0 "+W+" "+H);E("trend").innerHTML=z;globalThis._trendCur=curRows;globalThis._trendClosedCount=closedRows.length;
- E("trendPeriodNote").textContent="Итог за "+closedRows.length+" закрытых дней"+(liveRows.length>1?" • "+(liveRows.length-1)+" дней ожидают закрытия и показаны оранжевыми точками; в итог не включены":"");E("trendDayDetail").innerHTML="<span class='neu'>Нажми на точку, чтобы посмотреть выбранный день.</span>";renderTrendSummary(closedDates,previousDates)
+ E("trendPeriodNote").textContent="Итог за "+closedRows.length+" закрытых дней"+(liveRows.length?" • Не закрыто: "+liveRows.length+" (оранжевые точки, вне итога)":"")+(missing?" • Нет данных за "+missing+" дн.":"");E("trendDayDetail").innerHTML="<span class='neu'>Нажми на точку, чтобы посмотреть выбранный день.</span>";renderTrendSummary(closedDates,previousDates)
 }
 globalThis.showTrendPoint=function(i){
  let c=(globalThis._trendCur||[])[i];if(!c)return;let live=isLiveRow(c),closedDays=globalThis._trendClosedCount||periodDates(0).length,currentTotal=trendStatsFor(periodDates(0)),comparison=calculateTrendDayComparison(c,currentTotal,closedDays,live);
  let markets=trendVisibleMarkets(),dayMarkets=markets.map(mk=>{let rows=dailyFor([c.report_date],mk),day=rows.length?aggregateDaily(rows):blankTrendStats(),total=trendStatsFor(periodDates(0),mk),marketComparison=calculateTrendDayComparison(day,total,closedDays,live);return trendMarketCardHtml(mk,day,marketComparison.average,!live,true)}).join("");
- E("trendDayDetail").innerHTML="<div class='trend-day-head'><b>"+(live?"LIVE за ":"Данные за ")+X(c.report_date)+"</b><span class='badge "+(live?"bg-live":"bg-fact")+"'>"+(live?"Оперативные данные":"Закрытый день")+"</span></div><div class='trend-day-content'><div class='trend-day-total'>"+trendMetricsHtml(c,comparison.average,!live)+"</div><div class='trend-day-markets'>"+dayMarkets+"</div></div>"+(live?"<div class='trend-live-note'>LIVE: показан только факт, без дельт.</div>":"<div class='trend-average-note'>Дельта к среднему закрытому дню выбранного периода.</div>")
+ E("trendDayDetail").innerHTML="<div class='trend-day-head'><b>"+(live?"Незакрытый день ":"Данные за ")+X(c.report_date)+"</b><span class='badge "+(live?"bg-live":"bg-fact")+"'>"+(live?(c.is_reconstructed?"Восстановлено, вне итога":"Вне итога"):"Закрытый день")+"</span></div><div class='trend-day-content'><div class='trend-day-total'>"+trendMetricsHtml(c,comparison.average,!live)+"</div><div class='trend-day-markets'>"+dayMarkets+"</div></div>"+(live?"<div class='trend-live-note'>LIVE: показан только факт, без дельт.</div>":"<div class='trend-average-note'>Дельта к среднему закрытому дню выбранного периода.</div>")
 }
 function allMarketAvgDailySales14d(a){
  let rows=(D&&Array.isArray(D.sku_daily))?D.sku_daily:[],art=normArticle(a&&a.article);if(!art)return 0;
