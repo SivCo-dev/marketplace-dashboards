@@ -327,7 +327,7 @@ mountAuthBadge();
   function expenseTable(B, alerts) {
     var ci = B.ci, rows = [];
     rows.push(moneyRow('Продажи', B.sales, B, false));
-    if(B.buyout.some(v=>v>0))rows.push(expRow({name:'в т.ч. выкупы Ozon',rub:B.buyout,kind:'child',noAlert:true},B,alerts));
+    if(B.buyout.some(v=>v>0))rows.push(moneyRow('↳ В т.ч. выкупы Ozon',B.buyout,B,false));
     rows.push(expRow({ name: 'Возвраты', rub: B.ret, base: B.sales, sign: true, kind: 'row' }, B, alerts));
     rows.push(moneyRow('Чистые продажи (база для %)', B.net, B, true));
     var labels = { commission: 'Комиссия', logistics: 'Логистика', fbo: 'Услуги FBO', storage: 'Хранение', promotion: 'Продвижение', other: B.fromSku?'Начисления без разбивки по SKU':'Расхождение с детализацией', unmapped: 'Проверить код начисления', ...detailedLabels };
