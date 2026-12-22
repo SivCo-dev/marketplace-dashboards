@@ -82,10 +82,13 @@ function showBuyouts(data){
  panel.hidden=true;panel.textContent='';
  if(!['ALL','OZON'].includes(f.marketplace)||!data.currentDates.some(d=>d>='2026-09-01'))return;
  if(!Array.isArray(buyoutData)){if(buyoutData===false){panel.hidden=false;panel.textContent='Не удалось загрузить выкупы Ozon.'}return}
- const visible=new Set(data.skuRows.filter(x=>(x.marketplace||'OZON')==='OZON').map(x=>[x.report_date,x.cabinet,x.sku].join('|')));
+ const dates=new Set(data.currentDates);
+ const productFilter=!!f.q||[f.brand,f.masterCategory,f.category].some(v=>v&&v!=='ALL');
+ const visible=new Set(data.skuRows.filter(x=>(x.marketplace||'OZON')==='OZON').map(x=>[x.report_date,x.cabinet||(['W','CPR'].includes(tenant)?tenant:''),x.sku].join('|')));
  let units=0,sales=0,paid=0;
  for(const [date,acc,sku,n,v,p,cab] of buyoutData){
-  if(!visible.has([date,cab,sku].join('|')))continue;
+  if(!dates.has(date)||(f.cab!=='ALL'&&f.cab!==cab))continue;
+  if(productFilter&&!visible.has([date,cab,sku].join('|')))continue;
   units+=Number(n);sales+=Number(v);paid+=Number(p)
  }
  if(!units)return;
