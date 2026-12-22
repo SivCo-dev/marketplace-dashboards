@@ -115,8 +115,13 @@ mountAuthBadge();
       if(+shared){const bag=fboPools[[a,w]] ||= {all:0,cd:0};bag.all+=+v;if(+id===12)bag.cd+=+v}
     }
     for(const [a,weeksMap] of Object.entries(G))if(isOzon(a))for(const row of Object.values(weeksMap)){
-      row.commission=(row.commission||0)+(row.flex_pay||0)+(row.late_ship||0);
+      row.fines=(row.penalties||0)+(row.slot_fee||0);
+      row.commission=(row.commission||0)+(row.flex_pay||0)+(row.late_ship||0)+row.fines;
+      row.penalties=row.slot_fee=0;
       row.flex_pay=row.late_ship=0;
+    }
+    for(const [a,wm] of Object.entries(G))if(marketOf(a)==='WB')for(const row of Object.values(wm)){
+      row.storage=(row.storage||0)+(row.fbo||0);row.fbo=0;
     }
     for(const [w,bag] of Object.entries(supply)){
       const skus=d.skus.filter(r=>r[0]===w&&r[22]==='ozon_cpr');
@@ -139,9 +144,11 @@ mountAuthBadge();
         for(const k of Object.keys(detailedLabels))r[prefix+k]=ok?(bag?.[k]||0)*(idx===7?1:r[idx]/sum):0;
         if(ok)r[idx]=0;
       }
+      if(marketOf(a)==='WB'){r[5]=Number(r[5]||0)+Number(r[20]||0);r[10]=Number(r[10]||0)+Number(r[21]||0);r[20]=r[21]=0;}
       if(isOzon(a)){
         for(const [i,prefix] of [[3,'direct_'],[8,'shared_']]){
-          r[i]=Number(r[i])+r[prefix+'late_ship']+r[prefix+'flex_pay'];
+          const fine=r[prefix+'penalties']+r[prefix+'slot_fee'];r.fines=(r.fines||0)+fine;r[prefix+'penalties']=r[prefix+'slot_fee']=0;
+          r[i]=Number(r[i])+fine+r[prefix+'late_ship']+r[prefix+'flex_pay'];
           r[prefix+'late_ship']=r[prefix+'flex_pay']=0;
         }
         r.direct_warehouse_out+=Number(r[20]||0);r[20]=0;
@@ -211,6 +218,7 @@ mountAuthBadge();
   function build(accs, cat, withUnits) {
     var ci = weekIdx(), n = weeks.length, B = { accs: accs, ci: ci, units: null, fromSku: cat !== 'ALL' };
     var sales, retS, exp = {}, comp;
+    B.fines=cat==='ALL'?weeks.map(w=>-gsum(accs,w,'fines')):emptyZ();
     if (cat === 'ALL') {
       sales = weeks.map(function (w) { return gsum(accs, w, 'sales'); });
       retS = weeks.map(function (w) { return gsum(accs, w, 'returns'); });
@@ -223,7 +231,7 @@ mountAuthBadge();
         (flat[w] || []).forEach(function (o) {
           if (!inScope(o, set, cat)) return;
           sales[i] += o.sa; retS[i] += o.ra; comp[i] += o.comp;
-          exp.commission[i] -= o.dC + o.aC; exp.logistics[i] -= o.dL + o.aL; exp.fbo[i] -= o.dF + o.aF; exp.storage[i] -= o.dS + o.aS;
+          B.fines[i]-=o.raw.fines||0; exp.commission[i] -= o.dC + o.aC; exp.logistics[i] -= o.dL + o.aL; exp.fbo[i] -= o.dF + o.aF; exp.storage[i] -= o.dS + o.aS;
           exp.promotion[i] -= o.dP + o.aP; ART.forEach(a=>{if(a.k)exp[a.k][i]-=o.raw[a.d]+o.raw[a.a]}); exp.other[i] -= o.dO + o.aO; exp.unmapped[i] -= o.unm;
         });
       });
@@ -314,13 +322,14 @@ mountAuthBadge();
     rows.push(moneyRow('Продажи', B.sales, B, false));
     rows.push(expRow({ name: 'Возвраты', rub: B.ret, base: B.sales, sign: true, kind: 'row' }, B, alerts));
     rows.push(moneyRow('Чистые продажи (база для %)', B.net, B, true));
-    var labels = { commission: 'Комиссия', logistics: 'Логистика', fbo: 'Услуги FBO', storage: 'Хранение (отдельно)', promotion: 'Продвижение', other: B.fromSku?'Начисления без разбивки по SKU':'Расхождение с детализацией', unmapped: 'Проверить код начисления', ...detailedLabels };
+    var labels = { commission: 'Комиссия', logistics: 'Логистика', fbo: 'Услуги FBO', storage: 'Хранение', promotion: 'Продвижение', other: B.fromSku?'Начисления без разбивки по SKU':'Расхождение с детализацией', unmapped: 'Проверить код начисления', ...detailedLabels };
     var expandable = { fbo: 1, storage: 1, promotion: 1, other: 0, unmapped: 1 };
     EXP_GROUPS.forEach(function (g) {
       if ((g==='other'||g==='unmapped'||detailedLabels[g]) && !B.exp[g].some(v=>Math.abs(v)>=.005)) return;
       var kids = (expandable[g] && !B.fromSku && T.length) ? typeKids(B, g) : [];
       var opened = !!(kids.length && state.open[g]);
       rows.push(expRow({ name: labels[g], rub: B.exp[g], kind: 'row', key: kids.length ? g : null }, B, alerts));
+      if(g==='commission'&&B.fines.some(v=>Math.abs(v)>.004))rows.push(expRow({name:'в т.ч. штрафы и нарушения Ozon',rub:B.fines,kind:'child',noAlert:true},B,alerts));
       if (opened) kids.forEach(function (k) {
         var lb = k.label && !/^legacy/.test(k.label) ? String(k.label) : '';
         rows.push(expRow({ name: lb || ('Тип ' + k.tid), rub: k.rub, kind: 'child', noAlert: true, tag: k.nosku ? 'без SKU, расчёт' : 'по SKU' }, B, alerts));
