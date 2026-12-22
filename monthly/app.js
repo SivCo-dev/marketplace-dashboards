@@ -48,16 +48,18 @@ const comparisonReady=()=>{const previous=previousPayload();return Boolean(state
 const breakdownCache=new Map();
 async function ymDetails(host,article,account,limit,asMonth,src){
  if(src?.some(x=>x.ym_service_split)){
+ const archive=src.some(x=>x.ym_service_split?.basis==='archive_placement');
  const oct=src.some(x=>x.ym_service_split?.basis==="placement_payments");
  const sum=k=>src.reduce((a,x)=>a+Number(x.ym_service_split?.[k]??0),0);
  const el=document.createElement('details');el.className='ym-doc';
  el.innerHTML='<summary>Яндекс · размещение до списания баллов '+money(-src.reduce((a,x)=>a+Number(x.commission||0),0))+'</summary><div>Деньгами за услуги '+money(sum('cash'))+' · баллами за услуги '+money(sum('bonus_used'))+'. Баллы включены в статьи расходов один раз. Разница с взаимозачётом отражена отдельно.</div>';
+ if(archive)el.lastElementChild.textContent='Приём и перевод платежей '+money(-sum('payment'))+' · задержка отгрузки '+money(-sum('quality'))+' · скидка за лояльность '+money(sum('service_delta'))+' · возвраты баллами '+money(sum('bonus_delta'))+'. Суммы учтены в результате.';
  if(oct)el.lastElementChild.textContent='Приём и перевод платежей '+money(-sum('payment'))+' · индекс качества '+money(-sum('quality'))+' · возвраты деньгами '+money(sum('service_delta'))+' · возвраты баллами '+money(sum('bonus_delta'))+'. Все суммы уже учтены в результате.';
  host.append(el);return;
  }
  if(asMonth.slice(0,7)<'2026-10'){
  const note=document.createElement('div');note.className='ym-doc';
- note.textContent='Яндекс · в архивном балансе комиссия включает платёжные услуги и возвраты. Для сравнения с октябрём и ноябрём нужна разбивка по услугам.';
+ note.textContent='Яндекс · для выбранной позиции нет отдельной детализации размещения.';
  host.append(note);return;
  }
  const key=JSON.stringify([asMonth,article,account]);
