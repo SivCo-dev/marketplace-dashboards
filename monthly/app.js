@@ -161,6 +161,7 @@ function renderExpenses(){
  const parts=(p?.sku_rows??[]).flatMap(x=>x.source_rows??[x]).map(x=>x.cost_basis).filter(Boolean);
  const subtotal=k=>parts.reduce((s,x)=>s+Number(x[k]||0),0);
  const notes=[];
+ if(subtotal('fines'))notes.push('В том числе в комиссии — штрафы и нарушения Ozon '+money(-subtotal('fines'))+' (жалобы покупателей, индекс ошибок, операционные ошибки и слот отгрузки)');
  if(subtotal('shipment_delay'))notes.push('В комиссии за превышение срока отгрузки '+money(-subtotal('shipment_delay')));
  if(subtotal('flexible_payment'))notes.push('В комиссии за гибкий график выплат '+money(-subtotal('flexible_payment')));
  if(subtotal('crossdock'))notes.push('В логистике кросс-докинг '+money(-subtotal('crossdock'))+(parts.some(x=>x.supply_matched)?' по поставкам, в том числе по объёму смешанных палет '+money(-subtotal('mixed_volume')):' по базе распределения общих расходов'));
