@@ -1,7 +1,7 @@
 import {TENANTS as DEFAULT_TENANTS,MONTHS,MARKETPLACES,GROUPS} from "./config.js?v=20261004periods";
 import {escapeHtml as e,money,units,rate,pct,monthLabel,shortMonth,validatePayload,selectPayload,expenseOnly,filterRows,monthsBefore,numberOrNull} from "./core.js?v=20261002orange";
-import {createScopeLoader} from "./live-v2.js?v=20261117card1";
-import {buildModel,renderCard} from "./orange-card.js?v=20261221mx";
+import {createScopeLoader} from "./live-v2.js?v=20261222ym2";
+import {buildModel,renderCard} from "./orange-card.js?v=20261222ym2";
 
 import {loadReportRegistry} from '../core/runtime-registry.js?v=20261004finish';
 import {ensureSession,makeAuthedFetch,mountAuthBadge} from '../shared/auth-dev.js?v=20261012authpathfix1';
@@ -31,7 +31,7 @@ $("#mxSide").querySelectorAll('a').forEach(a=>a.onclick=()=>$("#mxSide").close()
 $("#mxReset").onclick=()=>{$("#mxSide").close();$("#skuSearch").value="";$("#categoryFilter").value="";$("#sortSelect").value="result_desc";state.focus="all";renderProducts()};
 const state={bundle:null,market:"ALL",payload:null,product:null,productMarket:"ALL",focus:"all",comparisonMonth:null,card:{tab:"overview",market:"ALL",cabinet:"ALL",compare:null,pricesOpen:true,extras:null,extrasKey:null,extrasError:false}};
 const query=new URLSearchParams(location.search);
-const EXPENSE_ORDER=[["commission","Комиссия"],["promotion","Продвижение"],["logistics","Логистика"],["other","К расшифровке"],["storage","Хранение"]];
+const EXPENSE_ORDER=[["commission","Комиссия"],["promotion","Продвижение"],["logistics","Логистика"],["other","Услуги и корректировки"],["payment","Платежи и подписка"],["quality","Индекс качества"],["service_delta","Корректировка размещения"],["bonus_delta","Разница взаимозачёта и баллов"],["storage","Хранение"]];
 const $text=(selector,value)=>{$(selector).textContent=value;};
 const tenant=()=>$("#tenantSelect").value;
 const month=()=>$("#monthSelect").value;
@@ -46,7 +46,13 @@ const previousPayload=()=>selectPayload(state.bundle,tenant(),comparisonMonth(),
 // A month can be compared before financial close. Closing controls finality, not availability.
 const comparisonReady=()=>{const previous=previousPayload();return Boolean(state.payload&&previous&&state.payload.metadata.data_available===true&&previous.metadata.data_available===true&&Array.isArray(state.payload.sku_rows)&&Array.isArray(previous.sku_rows)&&state.payload.sku_rows.length>0&&previous.sku_rows.length>0);};
 const breakdownCache=new Map();
-async function ymDetails(host,article,account,limit,asMonth){
+async function ymDetails(host,article,account,limit,asMonth,src){
+ if(src?.some(x=>x.ym_service_split)){
+ const sum=k=>src.reduce((a,x)=>a+Number(x.ym_service_split?.[k]??0),0);
+ const el=document.createElement('details');el.className='ym-doc';
+ el.innerHTML='<summary>Яндекс · размещение до списания баллов '+money(-src.reduce((a,x)=>a+Number(x.commission||0),0))+'</summary><div>Деньгами за услуги '+money(sum('cash'))+' · баллами за услуги '+money(sum('bonus_used'))+'. Баллы включены в статьи расходов один раз. Разница с взаимозачётом отражена отдельно.</div>';
+ host.append(el);return;
+ }
  const key=JSON.stringify([asMonth,article,account]);
  const el=document.createElement('details');el.className='ym-doc';
  el.innerHTML='<summary>Яндекс · расшифровка по документам</summary><div>Загрузка…</div>';
@@ -139,12 +145,12 @@ function renderComparison(){
 function renderExpenses(){
  const p=state.payload,f=finance(),total=p?.expense_structure?.total??{};
  const values=EXPENSE_ORDER.map(([key])=>Math.abs(numberOrNull(total[key])??0)),max=Math.max(...values,1);
- $("#expenseRows").innerHTML=EXPENSE_ORDER.map(([key,label],index)=>'<div class="expense-row"><span>'+e(label)+'</span><div class="expense-track"><i class="expense-'+index+'" style="width:'+clamp(values[index]/max*100)+'%"></i></div><strong>'+money(total[key],false)+'</strong><b>'+pct(rate(total[key],f.sales))+'</b></div>').join("");
+ $("#expenseRows").innerHTML=EXPENSE_ORDER.filter(([key])=>Math.abs(Number(total[key]))>=.005).map(([key,label])=>'<div class="expense-row"><span>'+e(label)+'</span><div class="expense-track"><i class="expense-'+Math.min(4,EXPENSE_ORDER.findIndex(([k])=>k===key))+'" style="width:'+clamp(Math.abs(Number(total[key]))/max*100)+'%"></i></div><strong>'+money(total[key],false)+'</strong><b>'+pct(rate(total[key],f.sales))+'</b></div>').join("");
  const largest=EXPENSE_ORDER.map(([key,label])=>({key,label,value:Math.abs(numberOrNull(total[key])??0)})).sort((a,b)=>b.value-a.value)[0];
  $("#expenseDriver").innerHTML=largest?'<span>◉</span> Главный драйвер расходов — '+e(largest.label.toLowerCase())+' ('+pct(rate(total[largest.key],f.sales))+' от продаж).':'Нет данных о расходах.';
  if(tenant()==="ORANGE"&&["ALL","YANDEX"].includes(state.market)&&p){
  const yy=(p.sku_rows??[]).flatMap(x=>x.source_rows??[x]).filter(x=>x.marketplace==="YANDEX");
- if(yy.length)ymDetails($("#expenseDriver"),null,null,-yy.reduce((t,x)=>t+Number(x.expense_structure?.direct?.other||0)+Number(x.expense_structure?.allocated_shared?.other||0),0),month());
+ if(yy.length)ymDetails($("#expenseDriver"),null,null,-yy.reduce((t,x)=>t+Number(x.expense_structure?.direct?.other||0)+Number(x.expense_structure?.allocated_shared?.other||0),0),month(),yy);
  }
 }
 
@@ -336,7 +342,7 @@ function renderOrangeCard(){
  const y=model.cur.sources.filter(x=>x.marketplace==="YANDEX");
  const amount=-y.reduce((t,x)=>t+Number(x.expense_structure?.direct?.other||0)+Number(x.expense_structure?.allocated_shared?.other||0),0);
  const box=document.createElement('div');$("#drawerBody").prepend(box);
- ymDetails(box,String(identity.canonical_sku),card.cabinet==="ALL"?null:card.cabinet,amount,month());
+ ymDetails(box,String(identity.canonical_sku),card.cabinet==="ALL"?null:card.cabinet,amount,month(),y);
  }
  if(card.extrasError)for(const el of $("#drawerBody").querySelectorAll(".oc-nd"))if(el.textContent.includes("загрузка"))el.textContent="не удалось загрузить";
 }
@@ -351,7 +357,7 @@ async function openOrangeCard(row){
  const extras=authedFetch(CARD_BASE+"?"+new URLSearchParams({sku,month:month()}),{cache:"no-store"}).then(async r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json();});
  const [extrasResult]=await Promise.allSettled([extras]);
  if(card.extrasKey!==key)return;
- if(extrasResult?.status==="fulfilled"){card.extras=extrasResult.value;card.extrasError=false;}else{card.extras=null;card.extrasError=true;}
+ if(extrasResult?.status==="fulfilled"){card.extras=extrasResult.value;card.extrasError=false;}else{card.extras=null;card.extrasError=/HTTP (401|403)/.test(String(extrasResult?.reason))?"access":"load";}
  renderDrawer();
 }
 document.addEventListener("click",event=>{

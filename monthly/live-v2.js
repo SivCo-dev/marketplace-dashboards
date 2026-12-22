@@ -4,7 +4,8 @@ const BASE="https://tcefrvybgulcwwsdarcw.supabase.co/functions/v1/monthly-data-a
 const TENANTS=["W","CPR","ORANGE"];
 import {MONTHS} from "./config.js?v=20261004periods";
 const MARKETS=["ALL","OZON","WB","YANDEX"];
-const GROUPS=["commission","logistics","storage","promotion","other"];
+const YM=["payment","quality","service_delta","bonus_delta"];
+const GROUPS=[...YM,"commission","logistics","storage","promotion","other"];
 const n=value=>Number(value||0);
 const nullable=value=>value==null||value===""||!Number.isFinite(Number(value))?null:Number(value);
 const scopeKey=(tenant,month,market)=>[tenant,month,market].join("|");
@@ -17,6 +18,10 @@ function latestTimestamp(rows,fallback){
 
 function adaptRow(row,scope){
  const direct=Object.fromEntries(GROUPS.map(key=>[key,n(row[key])]));
+ if(row.ym_service_split){
+  for(const key of YM) direct[key]=n(row.ym_service_split[key]);
+  direct.other=+(direct.other-YM.reduce((t,k)=>t+direct[k],0)).toFixed(2);
+ }
  const allocated=Object.fromEntries(GROUPS.map(key=>[key,n(row[`allocated_${key}`])]));
  const marketplaceExpenses=GROUPS.reduce((total,key)=>total+direct[key]+allocated[key],0);
  const compensation=n(row.net_compensation_amount??row.compensation_amount);
@@ -32,6 +37,7 @@ function adaptRow(row,scope){
  const operationalUnits=importedReturns+writeoffs;
  const incomeUnits=n(row.income_units??(netSoldUnits+operationalUnits));
  return {
+  ym_service_split:row.ym_service_split??null,
   row_id:[row.account_id,row.marketplace,row.sku].join("|"),
   product_id:null,
   canonical_sku:String(row.sku??row.article??""),
@@ -108,6 +114,8 @@ export function adaptScope(scope){
  const resultWithoutCompensation=resultWithCompensation==null?null:resultWithCompensation-compensation;
  const availableMarkets=[...new Set((scope.account_coverage??scope.accounts??[]).filter(account=>n(account.sku_count)>0).map(account=>String(account.marketplace).toUpperCase()))];
  const totalByGroup=Object.fromEntries(GROUPS.map(key=>[key,n(totals[key])]));
+ for(const key of YM)totalByGroup[key]=sum(rows,key);
+ totalByGroup.other=+(totalByGroup.other-YM.reduce((t,k)=>t+totalByGroup[k],0)).toFixed(2);
  const direct=Object.fromEntries(GROUPS.map(key=>[key,rows.reduce((total,row)=>total+n(row.expense_structure.direct[key]),0)]));
  const allocated=Object.fromEntries(GROUPS.map(key=>[key,rows.reduce((total,row)=>total+n(row.expense_structure.allocated_shared[key]),0)]));
  const month=String(scope.metadata?.month??"").slice(0,7);

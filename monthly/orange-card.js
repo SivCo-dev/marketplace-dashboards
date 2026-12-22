@@ -2,7 +2,7 @@ import {escapeHtml as e,numberOrNull as num} from "./core.js?v=20261002orange";
 
 // Orange product card (monthly). Pure functions: model building and HTML rendering.
 // Rule: no COGS for Orange. "Получаем / шт" = result after all marketplace expenses incl. compensations / net units.
-const GROUPS=[["commission","Комиссия"],["logistics","Логистика"],["promotion","Реклама"],["storage","Хранение"],["other","Услуги и корректировки"]];
+const GROUPS=[["commission","Комиссия"],["logistics","Логистика"],["promotion","Реклама"],["storage","Хранение"],["other","Услуги и корректировки"],["payment","Платежи и подписка"],["quality","Индекс качества"],["service_delta","Корректировка размещения"],["bonus_delta","Разница взаимозачёта и баллов"]];
 const SUMMED=["sales","returns","net_sales","financial_net_units","result_without_compensation","compensation","compensation_in","decompensation_in","compensated_units"];
 const MP={OZON:"Ozon",YANDEX:"Яндекс Маркет",WB:"Wildberries"};
 const MP_SHORT={OZON:"Ozon",YANDEX:"Яндекс",WB:"WB"};
@@ -64,14 +64,14 @@ export function buildModel({sku,month,compareMonth,months,getPayload,extras,mark
  const prices=(()=>{
   if(!extras)return null;
   const byProject=new Map();
-  for(const h of extras.price_history??[]){if(!byProject.has(h.project))byProject.set(h.project,[]);byProject.get(h.project).push(h);}
+  for(const h of extras.price_history??[]){if(num(h.cabinet_price)==null||!(market==="ALL"||market==="OZON")||(cabinet!=="ALL"&&String(h.project).replace("ORANGE:","")!==cabinetLabel(cur.all,cabinet)))continue;if(!byProject.has(h.project))byProject.set(h.project,[]);byProject.get(h.project).push(h);}
   const ozon=[...byProject.entries()].map(([project,rows])=>({label:project.replace("ORANGE:",""),rows,last:rows.at(-1)}));
   const others=(extras.seller_prices??[]).map(p=>({marketplace:p.marketplace,cabinet:p.cabinet,price:p.seller_price,list:p.list_price,at:p.captured_at}));
   return {ozon,others};
  })();
  const stock=(()=>{
   if(!extras)return null;
-  const rows=(extras.stock??[]).filter(s=>cabinet==="ALL"||cabinetLabel(cur.all,cabinet)===s.cabinet);
+  const rows=(extras.stock??[]).filter(s=>num(s.available)!=null).filter(s=>cabinet==="ALL"||cabinetLabel(cur.all,cabinet)===s.cabinet);
   if(market!=="ALL"&&market!=="OZON")return {pieces:null,days:null,rows:[]};
   // FBS stock is one physical stock mirrored in every Ozon cabinet (identical in 99.7% of multi-cabinet SKUs): count it once.
   const byType=t=>rows.filter(s=>s.stock_type===t).map(s=>n0(s.available));
@@ -107,7 +107,7 @@ function statusChips(m,payload,extras){
  if(md.compensation_status==="COMPLETE")chips.push('<span class="oc-pill oc-pu">Компенсации применены</span>');
  else if(md.compensation_status==="PARTIAL")chips.push('<span class="oc-pill oc-pw">Компенсации применены частично</span>');
  else chips.push('<span class="oc-pill oc-pn">Компенсации ожидаются</span>');
- chips.push('<span class="oc-pill oc-pn">Физ. возвраты и утиль: нет данных</span>');
+
  if(m.markets.includes("WB"))chips.push('<span class="oc-pill oc-pn">WB: продажи и возвраты не разделены в источнике</span>');
  return '<div class="oc-chips">'+chips.join("")+'</div>';
 }
@@ -129,9 +129,10 @@ function priceKpi(m){
  }
  for(const mk of ["YANDEX","WB"]){
   if(!(m.market==="ALL"||m.market===mk))continue;
-  const list=m.prices.others.filter(p=>p.marketplace===mk&&(m.cabinet==="ALL"||true));
+  const list=m.prices.others.filter(p=>p.marketplace===mk&&num(p.price)!=null&&(m.cabinet==="ALL"||p.cabinet===cabinetLabel(m.cur.all,m.cabinet)));
   if(list.length){const vals=[...new Set(list.map(p=>Math.round(n0(p.price))))];lines.push(MP_SHORT[mk]+" "+(vals.length===1?rub(vals[0]):rub(Math.min(...vals))+"–"+rub(Math.max(...vals))));}
  }
+ if(!lines.length)return "";
  const body=lines.length?lines.map(l=>"<div>"+e(l)+"</div>").join(""):'<div class="oc-nd">нет данных</div>';
  return '<div class="oc-k"><div class="oc-l">Цена карточки</div><div class="oc-sm">'+body+'</div></div>';
 }
@@ -142,6 +143,7 @@ function sparkPoints(rows,w,h){
 }
 function priceTile(m,open){
  const series=m.prices?.ozon?.[0]?.rows??[];
+ if(series.length<2)return "";
  const chg=series.length>1?(n0(series.at(-1).cabinet_price)-n0(series[0].cabinet_price))/n0(series[0].cabinet_price)*100:null;
  return '<button type="button" class="oc-k oc-kb" data-oc-toggle="price" aria-expanded="'+open+'"><div class="oc-l">Цена за 30 дней</div>'+(series.length>1?'<svg width="100%" height="30" viewBox="0 0 80 30" preserveAspectRatio="none"><polyline points="'+sparkPoints(series,80,30)+'" fill="none" stroke="var(--oc-accent)" stroke-width="1.5"/></svg>':'<div class="oc-nd oc-sm">нет истории</div>')+'<div class="oc-l">'+(chg==null?"":'<span class="'+(chg>=0?"oc-up":"oc-dn")+'">'+(chg>0?"+":chg<0?"−":"")+Math.abs(chg).toLocaleString("ru-RU",{maximumFractionDigits:1})+"%</span> · ")+(open?"Свернуть ▴":"Подробнее ▾")+'</div></button>';
 }
@@ -172,12 +174,12 @@ function kpis(m,state){
  if(!c)return "";
  const ru=per(c.result,c.units),pu=p?per(p.result,p.units):null;
  const days=m.stock?.days;
- const stockTile='<div class="oc-k"><div class="oc-l">Запас, Ozon</div>'+(m.stock&&m.stock.pieces!=null?'<div class="oc-v">'+pcs(m.stock.pieces)+' шт</div><div class="oc-l">'+(days!=null?"хватит на "+Math.round(days)+" дн.":"дни: нет данных")+"</div>":'<div class="oc-v oc-nd">нет данных</div>')+"</div>";
+ const stockTile='<div class="oc-k"><div class="oc-l">Запас, Ozon</div>'+(m.stock&&m.stock.pieces!=null?'<div class="oc-v">'+pcs(m.stock.pieces)+' шт</div><div class="oc-l">'+(days!=null?"хватит на "+Math.round(days)+" дн.":"")+"</div>":'<div class="oc-v oc-nd">нет данных</div>')+"</div>";
  return '<div class="oc-kpis">'
  +'<div class="oc-k"><div class="oc-l">Продано чистыми</div><div class="oc-v">'+pcs(c.units)+' шт</div>'+(p?delta(c.units,p.units,{approx,pcsFmt:true}):"")+"</div>"
  +'<div class="oc-k"><div class="oc-l">Выручка нетто</div><div class="oc-v">'+rub(c.net_sales)+' ₽</div>'+(p?delta(c.net_sales,p.net_sales,{approx,noPct:false}):"")+"</div>"
  +'<div class="oc-k"><div class="oc-l">Получаем / шт</div><div class="oc-v">'+(ru==null?"—":rub(ru)+" ₽")+"</div>"+(ru!=null&&pu!=null?delta(ru,pu,{approx}):"")+'<div class="oc-l">'+(c.units>0?"на "+pcs(c.units)+" чист. шт":"нет чистых продаж")+"</div></div>"
- +priceKpi(m)+stockTile+priceTile(m,state.pricesOpen)+"</div>"+(state.pricesOpen?pricePanel(m):"");
+ +(state.extrasError?"":priceKpi(m))+(m.stock?.pieces!=null?stockTile:"")+priceTile(m,state.pricesOpen)+"</div>"+(state.pricesOpen&&m.prices?.ozon?.some(p=>p.rows.length>1)?pricePanel(m):"");
 }
 
 function marketTable(m){
@@ -249,7 +251,10 @@ function salesBlock(m){
   rows.push(["Чистые продажи, шт",pcs(c.units),m.prev?.agg?delta(c.units,m.prev.agg.units,{approx,pcsFmt:true}):""]);
   if(ratePct!=null)rows.push(["Доля финансовых возвратов",p1(ratePct),pr!=null?delta(ratePct,pr,{pp:true,inverse:true,approx,keep:true}):""]);
  }else rows.push(["Чистые продажи, шт",pcs(c.units),m.prev?.agg?delta(c.units,m.prev.agg.units,{approx,pcsFmt:true}):""],["Реализации и возвраты по операциям",'<span class="oc-nd">'+(o?.mismatch?"не сошлись с итогом, скрыты":"нет данных")+"</span>",""]);
- rows.push(["Физически возвращено · списано",'<span class="oc-nd">нет данных</span>',""]);
+ for(const [k,l] of [["physical_returned_units","Физически возвращено"],["written_off_units","Списано"]]){
+  const values=m.cur.sources.map(x=>num(x[k]));
+  if(values.length&&values.every(x=>x!=null))rows.push([l,pcs(values.reduce((a,b)=>a+b,0)),""]);
+ }
  rows.push(["Компенсировано, шт",c.compensated_units>0?pcs(c.compensated_units):"—",""]);
  return '<div class="oc-card"><p class="oc-h">Продажи и возвраты</p>'+rows.map(([a,b,d])=>'<div class="oc-ev"><span>'+a+"</span><span>"+b+(d?" "+d:"")+"</span></div>").join("")+"</div>";
 }
@@ -306,7 +311,7 @@ export function renderCard(m,state,product){
  return '<div class="oc">'
  +'<div class="oc-head"><div class="oc-photo" aria-hidden="true">'+e(String(product.article||product.canonical_sku).slice(0,3))+'</div><div><div class="oc-name">'+e(product.product_name||product.article||product.canonical_sku)+'</div><div class="oc-l">'+e(product.article||product.canonical_sku)+(product.category_name?" · "+e(product.category_name):"")+(noSales?' <span class="oc-pill oc-pw">Только расходы</span>':"")+"</div></div></div>"
  +filters(m,state)+statusChips(m,m.cur.payload,state.extras)
- +(state.extrasError?'<div class="oc-note">Цены, остатки и операции продаж не загрузились. Остальные данные карточки доступны.</div>':"")
+ +(state.extrasError?'<div class="oc-note">'+(state.extrasError==="access"?"Нет доступа к ценам, остаткам и операциям.":"Не удалось загрузить цены, остатки и операции.")+'</div>':"")
  +kpis(m,state)
  +'<div class="oc-tabs" role="tablist">'+tabs.map(([id,l])=>'<button type="button" role="tab" aria-selected="'+(id===state.tab)+'" class="oc-tab'+(id===state.tab?" oc-on":"")+'" data-oc-tab="'+id+'">'+l+"</button>").join("")+"</div>"
  +body+"</div>";
