@@ -5,7 +5,8 @@ const TENANTS=["W","CPR","ORANGE"];
 import {MONTHS} from "./config.js?v=20261004periods";
 const MARKETS=["ALL","OZON","WB","YANDEX"];
 const YM=["payment","quality","service_delta","bonus_delta"];
-const GROUPS=[...YM,"commission","logistics","storage","promotion","other"];
+const FEES=["late_ship","slot_fee","penalties","recycling","financing","insurance","handling","service_adjust","comp_adjust","warehouse_out","crossdock","inbound","loyalty","wb_ads","subscription","unverified"];
+const GROUPS=[...FEES,...YM,"commission","logistics","storage","promotion","other"];
 const n=value=>Number(value||0);
 const nullable=value=>value==null||value===""||!Number.isFinite(Number(value))?null:Number(value);
 const scopeKey=(tenant,month,market)=>[tenant,month,market].join("|");
@@ -23,6 +24,11 @@ function adaptRow(row,scope){
   direct.other=+(direct.other-YM.reduce((t,k)=>t+direct[k],0)).toFixed(2);
  }
  const allocated=Object.fromEntries(GROUPS.map(key=>[key,n(row[`allocated_${key}`])]));
+ for(const [target,detail] of [[direct,row.fee_detail],[allocated,row.fee_shared]]){
+  if(!detail)continue;
+  const amount=FEES.reduce((v,k)=>v+n(detail[k]),0);
+  if(Math.abs(target.other-amount)<.005){for(const k of FEES)target[k]=n(detail[k]);target.other=0;}
+ }
  const marketplaceExpenses=GROUPS.reduce((total,key)=>total+direct[key]+allocated[key],0);
  const compensation=n(row.net_compensation_amount??row.compensation_amount);
  const resultWithCompensation=nullable(row.final_with_compensation);
@@ -114,8 +120,8 @@ export function adaptScope(scope){
  const resultWithoutCompensation=resultWithCompensation==null?null:resultWithCompensation-compensation;
  const availableMarkets=[...new Set((scope.account_coverage??scope.accounts??[]).filter(account=>n(account.sku_count)>0).map(account=>String(account.marketplace).toUpperCase()))];
  const totalByGroup=Object.fromEntries(GROUPS.map(key=>[key,n(totals[key])]));
- for(const key of YM)totalByGroup[key]=sum(rows,key);
- totalByGroup.other=+(totalByGroup.other-YM.reduce((t,k)=>t+totalByGroup[k],0)).toFixed(2);
+ for(const key of [...YM,...FEES])totalByGroup[key]=sum(rows,key);
+ totalByGroup.other=+(totalByGroup.other-[...YM,...FEES].reduce((t,k)=>t+totalByGroup[k],0)).toFixed(2);
  const direct=Object.fromEntries(GROUPS.map(key=>[key,rows.reduce((total,row)=>total+n(row.expense_structure.direct[key]),0)]));
  const allocated=Object.fromEntries(GROUPS.map(key=>[key,rows.reduce((total,row)=>total+n(row.expense_structure.allocated_shared[key]),0)]));
  const month=String(scope.metadata?.month??"").slice(0,7);
