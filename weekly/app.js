@@ -11,7 +11,7 @@ mountAuthBadge();
   function marketOf(id) { return id.indexOf('wb_') === 0 ? 'WB' : (id.indexOf('yandex_') === 0 ? 'YANDEX' : 'OZON'); }
   function isOzon(id) { return marketOf(id) === 'OZON'; }
   function ozonOnly(accs) { return accs.filter(isOzon); }
-  var detailedLabels={"late_ship":"Превышение срока отгрузки","slot_fee":"Штраф за слот отгрузки","penalties":"Штрафы и нарушения","recycling":"Утилизация","financing":"Услуги выплат","insurance":"Страхование","handling":"Обработка габаритов","service_adjust":"Перерасчёт услуг","comp_adjust":"Корректировки компенсаций","warehouse_out":"Вывоз со склада","crossdock":"Кросс-докинг","inbound":"Приёмка FBO","loyalty":"Баллы лояльности","wb_ads":"Продвижение WB","subscription":"Подписка","unverified":"Требует сверки"}, byCode={"10":"comp_adjust","12":"crossdock","14":"penalties","15":"recycling","18":"financing","20":"financing","57":"service_adjust","71":"warehouse_out","76":"insurance","77":"inbound","82":"handling","92":"penalties","93":"penalties","94":"slot_fee","129":"service_adjust","139":"late_ship"};
+  var detailedLabels={"flex_pay":"Гибкий график выплат","late_ship":"Превышение срока отгрузки","slot_fee":"Штраф за слот отгрузки","penalties":"Штрафы и нарушения","recycling":"Утилизация","financing":"Досрочная выплата","insurance":"Страхование","handling":"Обработка габаритов","service_adjust":"Перерасчёт услуг","comp_adjust":"Корректировки компенсаций","warehouse_out":"Возвратная логистика","crossdock":"Кросс-докинг","inbound":"Приёмка FBO","loyalty":"Баллы лояльности","wb_ads":"Продвижение WB","subscription":"Подписка","unverified":"Требует сверки"}, byCode={"10":"comp_adjust","12":"crossdock","14":"penalties","15":"recycling","18":"financing","20":"flex_pay","57":"service_adjust","71":"warehouse_out","76":"insurance","77":"inbound","82":"handling","92":"penalties","93":"penalties","94":"slot_fee","129":"service_adjust","139":"late_ship"};
   var EXP_GROUPS = ['commission', 'logistics', 'fbo', 'storage', 'promotion', 'other', 'unmapped'];
   var MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   var MONTHS_FULL = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -106,6 +106,23 @@ mountAuthBadge();
         Object.assign(row,p);row.other=0;
       }
     });
+    const fboPools={},supply={},matched=new Set();
+    for(const [w,sku,v] of d.supply_costs||[]) (supply[w] ||= {})[sku]=+v;
+    for(const [a,w,g,id,shared,v] of T){
+      if(g!=='fbo'||!isOzon(a)||!G[a]?.[w])continue;
+      const row=G[a][w],key=+id===71?'warehouse_out':+id===12?'logistics':null;
+      if(key){row.fbo=(row.fbo||0)-v;row[key]=(row[key]||0)+Number(v)}
+      if(+shared){const bag=fboPools[[a,w]] ||= {all:0,cd:0};bag.all+=+v;if(+id===12)bag.cd+=+v}
+    }
+    for(const [a,weeksMap] of Object.entries(G))if(isOzon(a))for(const row of Object.values(weeksMap)){
+      row.commission=(row.commission||0)+(row.flex_pay||0)+(row.late_ship||0);
+      row.flex_pay=row.late_ship=0;
+    }
+    for(const [w,bag] of Object.entries(supply)){
+      const skus=d.skus.filter(r=>r[0]===w&&r[22]==='ozon_cpr');
+      const pool=fboPools[['ozon_cpr',w]];
+      if(pool&&pool.all&&Math.abs(Object.values(bag).reduce((a,b)=>a+b,0)-pool.cd)<.005&&Math.abs(skus.reduce((sum,r)=>sum+Number(r[21]),0)-pool.all)<.005&&Object.keys(bag).every(k=>skus.filter(r=>String(r[1])===k).length===1))matched.add(w);
+    }
     EXP_GROUPS=EXP_GROUPS.slice(0,7).concat(Object.keys(detailedLabels));
     const skuFees={},pools={};
     function addFee(target,key,k,v){
@@ -122,7 +139,21 @@ mountAuthBadge();
         for(const k of Object.keys(detailedLabels))r[prefix+k]=ok?(bag?.[k]||0)*(idx===7?1:r[idx]/sum):0;
         if(ok)r[idx]=0;
       }
+      if(isOzon(a)){
+        for(const [i,prefix] of [[3,'direct_'],[8,'shared_']]){
+          r[i]=Number(r[i])+r[prefix+'late_ship']+r[prefix+'flex_pay'];
+          r[prefix+'late_ship']=r[prefix+'flex_pay']=0;
+        }
+        r.direct_warehouse_out+=Number(r[20]||0);r[20]=0;
+        const pool=fboPools[[a,w]];
+        if(pool?.all&&pool.cd){
+          const old=Number(r[21])*pool.cd/pool.all;
+          const cost=a==='ozon_cpr'&&matched.has(w)?supply[w][r[1]]||0:old;
+          r[21]-=old;r[9]=Number(r[9])+cost;r[14]=Number(r[14])+cost-old;
+        }
+      }
     });
+    T=T.filter(r=>!(r[2]==='fbo'&&[12,71].includes(+r[3])));
     CAT = {}; d.cats.forEach(function (r) { CAT[r[0] + '|' + r[1]] = { cat: r[2] || NOCAT, art: r[3] }; });
     MARKETS = (d.marketplaces && d.marketplaces.length) ? d.marketplaces : ['OZON'];
     rowsAcc = {}; loaded = {};
