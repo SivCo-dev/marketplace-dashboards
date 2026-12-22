@@ -11,6 +11,7 @@ mountAuthBadge();
   function marketOf(id) { return id.indexOf('wb_') === 0 ? 'WB' : (id.indexOf('yandex_') === 0 ? 'YANDEX' : 'OZON'); }
   function isOzon(id) { return marketOf(id) === 'OZON'; }
   function ozonOnly(accs) { return accs.filter(isOzon); }
+  var detailedLabels={"late_ship":"Превышение срока отгрузки","slot_fee":"Штраф за слот отгрузки","penalties":"Штрафы и нарушения","recycling":"Утилизация","financing":"Услуги выплат","insurance":"Страхование","handling":"Обработка габаритов","service_adjust":"Перерасчёт услуг","comp_adjust":"Корректировки компенсаций","warehouse_out":"Вывоз со склада","crossdock":"Кросс-докинг","inbound":"Приёмка FBO","loyalty":"Баллы лояльности","wb_ads":"Продвижение WB","subscription":"Подписка","unverified":"Требует сверки"}, byCode={"10":"comp_adjust","12":"crossdock","14":"penalties","15":"recycling","18":"financing","20":"financing","57":"service_adjust","71":"warehouse_out","76":"insurance","77":"inbound","82":"handling","92":"penalties","93":"penalties","94":"slot_fee","129":"service_adjust","139":"late_ship"};
   var EXP_GROUPS = ['commission', 'logistics', 'fbo', 'storage', 'promotion', 'other', 'unmapped'];
   var MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   var MONTHS_FULL = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -19,7 +20,7 @@ mountAuthBadge();
   var X = { wk: 0, sku: 1, net: 2, dC: 3, dL: 4, dS: 5, dP: 6, dO: 7, aC: 8, aL: 9, aS: 10, aP: 11, aO: 12, unm: 13, total: 14, comp: 15, sa: 16, ra: 17, qs: 18, qr: 19, dF: 20, aF: 21 };
   var ART = [
     { n: 'Комиссия', d: X.dC, a: X.aC }, { n: 'Логистика', d: X.dL, a: X.aL }, { n: 'Услуги FBO', d: X.dF, a: X.aF }, { n: 'Хранение', d: X.dS, a: X.aS },
-    { n: 'Продвижение', d: X.dP, a: X.aP }, { n: 'Прочее', d: X.dO, a: X.aO }
+    { n: 'Продвижение', d: X.dP, a: X.aP }, { n: 'Начисления без разбивки по SKU', d: X.dO, a: X.aO }
   ];
 
   var G = {}, weeks = [], T = [], CAT = {}, status = {}, MARKETS = ['OZON'];
@@ -89,6 +90,21 @@ mountAuthBadge();
     weeks = Object.keys(ws).sort();
     if (!state.week || weeks.indexOf(state.week) < 0) state.week = weeks[weeks.length - 1] || null;
     T = d.types;
+    var parts={};
+    function part(a,w,k,v){
+      if(!G[a]||!G[a][w]||!Object.hasOwn(detailedLabels,k))return;
+      var p=parts[a+'|'+w] ||= {};
+      p[k]=(p[k]||0)+Number(v);
+    }
+    T.forEach(r=>{if(r[2]==='other'&&isOzon(r[0]))part(r[0],r[1],byCode[r[3]]||'unverified',r[5]);});
+    (d.fee_detail||[]).forEach(r=>{if(!isOzon(r[0]))part(...r);});
+    Object.entries(parts).forEach(([id,p])=>{
+      var [a,w]=id.split('|'),row=G[a][w];
+      if(Math.abs((row.other||0)-Object.values(p).reduce((a,b)=>a+b,0))<.005){
+        Object.assign(row,p);row.other=0;
+      }
+    });
+    EXP_GROUPS=EXP_GROUPS.slice(0,7).concat(Object.keys(detailedLabels));
     CAT = {}; d.cats.forEach(function (r) { CAT[r[0] + '|' + r[1]] = { cat: r[2] || NOCAT, art: r[3] }; });
     MARKETS = (d.marketplaces && d.marketplaces.length) ? d.marketplaces : ['OZON'];
     rowsAcc = {}; loaded = {};
@@ -249,10 +265,10 @@ mountAuthBadge();
     rows.push(moneyRow('Продажи', B.sales, B, false));
     rows.push(expRow({ name: 'Возвраты', rub: B.ret, base: B.sales, sign: true, kind: 'row' }, B, alerts));
     rows.push(moneyRow('Чистые продажи (база для %)', B.net, B, true));
-    var labels = { commission: 'Комиссия', logistics: 'Логистика', fbo: 'Услуги FBO', storage: 'Хранение (отдельно)', promotion: 'Продвижение', other: 'Прочее', unmapped: 'Не классифицировано' };
-    var expandable = { fbo: 1, storage: 1, promotion: 1, other: 1, unmapped: 1 };
+    var labels = { commission: 'Комиссия', logistics: 'Логистика', fbo: 'Услуги FBO', storage: 'Хранение (отдельно)', promotion: 'Продвижение', other: B.fromSku?'Начисления без разбивки по SKU':'Расхождение с детализацией', unmapped: 'Проверить код начисления', ...detailedLabels };
+    var expandable = { fbo: 1, storage: 1, promotion: 1, other: 0, unmapped: 1 };
     EXP_GROUPS.forEach(function (g) {
-      if (g === 'unmapped' && !B.exp[g].some(function (v) { return Math.abs(v) > 0.5; })) return;
+      if ((g==='other'||g==='unmapped'||detailedLabels[g]) && !B.exp[g].some(v=>Math.abs(v)>=.005)) return;
       var kids = (expandable[g] && !B.fromSku && T.length) ? typeKids(B, g) : [];
       var opened = !!(kids.length && state.open[g]);
       rows.push(expRow({ name: labels[g], rub: B.exp[g], kind: 'row', key: kids.length ? g : null }, B, alerts));
@@ -271,7 +287,7 @@ mountAuthBadge();
       histHead += '<th class="r week-history' + (monthEdge(hi, ci) ? ' month-edge' : '') + '">' + (monthEdge(hi, ci) ? '<span class="mlab">' + MONTHS_FULL[+mon(hi).slice(5) - 1] + '</span>' : '') + wl + '</th><th class="r week-history">%</th>';
     }
     return '<div class="card"><div class="top"><h2>Расходы по статьям · ₽ и % от чистых продаж</h2>' +
-      '<div class="n">' + wlabel(weeks[Math.max(0, weeks.length - 2)]) + '–' + wlabel(weeks[weeks.length - 1]) + ' предварительные: возвраты и обратная доставка доначисляются до 2 недель · Выбранная неделя закреплена слева, предыдущие недели идут правее и листаются · Хранение и компенсации показаны отдельными строками' + (T.length && !B.fromSku ? ' · «Продвижение», «Прочее» и «Хранение» раскрываются по типам начислений Ozon' : '') + '</div></div>' +
+      '<div class="n">' + wlabel(weeks[Math.max(0, weeks.length - 2)]) + '–' + wlabel(weeks[weeks.length - 1]) + ' предварительные: возвраты и обратная доставка доначисляются до 2 недель · Выбранная неделя закреплена слева, предыдущие недели идут правее и листаются · Хранение и компенсации показаны отдельными строками' + (T.length && !B.fromSku ? ' · «Продвижение» и «Хранение» раскрываются по типам начислений Ozon' : '') + '</div></div>' +
       '<div class="scroll week-scroll" id="weekHistScroll"><table class="expense-week-table" style="min-width:' + Math.max(1260, 690 + ci * 168) + 'px;font-size:13.5px"><thead><tr style="border-bottom:1px solid var(--line)"><th class="lft week-article" style="padding-left:10px">Статья</th>' + anchorHead +
       '<th class="r" style="padding-inline:10px;border-left:1px solid var(--line)">На 1 шт<small>' + wlabel(weeks[ci]) + ', ₽</small></th><th class="r" style="padding-inline:10px">Норма<small>4 нед.</small></th><th class="r" style="padding-inline:10px">Δ к норме</th><th class="r" style="padding-inline:10px">Δ, ₽<small>за неделю</small></th>' + histHead + '</tr></thead><tbody>' +
       rows.join('') + '</tbody></table></div></div>';
@@ -508,7 +524,7 @@ mountAuthBadge();
     var scopeName = accName(state.acc);
     var marketLabel = state.market === 'ALL' ? (MARKETS.length > 1 ? 'Все площадки' : (MARKET_LABELS[MARKETS[0]] || MARKETS[0])) : (MARKET_LABELS[state.market] || state.market);
     var head = '<div class="head"><div class="hl"><div class="eyebrow">Weekly · Финансы</div><h1>' + esc(scopeName) + ' · ' + esc(marketLabel) + ' · Неделя ' + isoWeek(state.week) + ' · ' + longRange(state.week) + '</h1>' +
-      '<div class="sub">Все расходы по группам: комиссия, логистика, хранение, продвижение, прочее. Компенсации показаны отдельно. Норма = среднее за 4 предыдущие недели' + (weekIdx() >= 4 ? ' (' + wlabel(weeks[weekIdx() - 4]) + '–' + wlabel(weeks[weekIdx() - 1]) + ')' : '') + '</div></div>' +
+      '<div class="sub">Все расходы по группам: комиссия, логистика, хранение, продвижение, начисления по типам. Компенсации показаны отдельно. Норма = среднее за 4 предыдущие недели' + (weekIdx() >= 4 ? ' (' + wlabel(weeks[weekIdx() - 4]) + '–' + wlabel(weeks[weekIdx() - 1]) + ')' : '') + '</div></div>' +
       '<div class="tools"><nav class="seg" aria-label="Вид отчёта"><a href="../daily/?tenant=' + encodeURIComponent(state.org) + '">По дням</a><a class="on" aria-current="page">По неделям</a><a href="../monthly/?tenant=' + encodeURIComponent(state.org) + '">По месяцам</a></nav><button type="button" class="chip" data-act="reload">Обновить</button></div></div>';
     var h = head + filtersHtml();
     var B = build(accs, state.cat, true), alerts = [];
