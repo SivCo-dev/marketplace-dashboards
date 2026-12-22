@@ -106,6 +106,12 @@ mountAuthBadge();
         Object.assign(row,p);row.other=0;
       }
     });
+    const buyoutBag=new Map();
+    for(const [a,w,sku,n,v,p] of d.buyout_rows||[]){
+      const row=G[a]?.[w];if(!row)continue;
+      row.buyoutGross=(row.buyoutGross||0)+Number(v);
+      buyoutBag.set([a,w,sku].join('|'),Number(v));
+    }
     const fboPools={},supply={},matched=new Set();
     for(const [w,sku,v] of d.supply_costs||[]) (supply[w] ||= {})[sku]=+v;
     for(const [a,w,g,id,shared,v] of T){
@@ -137,7 +143,7 @@ mountAuthBadge();
     (d.fee_sku||[]).forEach(([a,w,sku,k,v])=>addFee(skuFees,[a,w,sku],k,v));
     T.forEach(([a,w,g,id,shared,v])=>{if(g==='other'&&+shared===1)addFee(pools,[a,w],byCode[id]||'unverified',v)});
     d.skus.forEach(r=>{
-      const a=r[22],w=r[0];
+      const a=r[22],w=r[0];r.buyoutGross=buyoutBag.get([a,w,r[1]].join('|'))||0;
       for(const [idx,prefix,bag] of [[7,'direct_',skuFees[[a,w,r[1]]]], [12,'shared_',pools[[a,w]]]]){
         const sum=Object.values(bag||{}).reduce((a,b)=>a+b,0);
         const ok=idx===7?Math.abs(sum-r[idx])<.005:Math.abs(sum)>.004;
@@ -218,6 +224,7 @@ mountAuthBadge();
   function build(accs, cat, withUnits) {
     var ci = weekIdx(), n = weeks.length, B = { accs: accs, ci: ci, units: null, fromSku: cat !== 'ALL' };
     var sales, retS, exp = {}, comp;
+    B.buyout=cat==='ALL'?weeks.map(w=>gsum(accs,w,'buyoutGross')):emptyZ();
     B.fines=cat==='ALL'?weeks.map(w=>-gsum(accs,w,'fines')):emptyZ();
     if (cat === 'ALL') {
       sales = weeks.map(function (w) { return gsum(accs, w, 'sales'); });
@@ -231,7 +238,7 @@ mountAuthBadge();
         (flat[w] || []).forEach(function (o) {
           if (!inScope(o, set, cat)) return;
           sales[i] += o.sa; retS[i] += o.ra; comp[i] += o.comp;
-          B.fines[i]-=o.raw.fines||0; exp.commission[i] -= o.dC + o.aC; exp.logistics[i] -= o.dL + o.aL; exp.fbo[i] -= o.dF + o.aF; exp.storage[i] -= o.dS + o.aS;
+          B.buyout[i]+=o.raw.buyoutGross||0; B.fines[i]-=o.raw.fines||0; exp.commission[i] -= o.dC + o.aC; exp.logistics[i] -= o.dL + o.aL; exp.fbo[i] -= o.dF + o.aF; exp.storage[i] -= o.dS + o.aS;
           exp.promotion[i] -= o.dP + o.aP; ART.forEach(a=>{if(a.k)exp[a.k][i]-=o.raw[a.d]+o.raw[a.a]}); exp.other[i] -= o.dO + o.aO; exp.unmapped[i] -= o.unm;
         });
       });
@@ -320,6 +327,7 @@ mountAuthBadge();
   function expenseTable(B, alerts) {
     var ci = B.ci, rows = [];
     rows.push(moneyRow('Продажи', B.sales, B, false));
+    if(B.buyout.some(v=>v>0))rows.push(expRow({name:'в т.ч. выкупы Ozon',rub:B.buyout,kind:'child',noAlert:true},B,alerts));
     rows.push(expRow({ name: 'Возвраты', rub: B.ret, base: B.sales, sign: true, kind: 'row' }, B, alerts));
     rows.push(moneyRow('Чистые продажи (база для %)', B.net, B, true));
     var labels = { commission: 'Комиссия', logistics: 'Логистика', fbo: 'Услуги FBO', storage: 'Хранение', promotion: 'Продвижение', other: B.fromSku?'Начисления без разбивки по SKU':'Расхождение с детализацией', unmapped: 'Проверить код начисления', ...detailedLabels };
@@ -598,6 +606,7 @@ mountAuthBadge();
     h += skuBlock(B);
     h += payoutsBlock(B);
     h += reconBlock(B);
+    if(B.buyout?.[B.ci]>0)h += '<div class="foot">Выкупы учтены по первой логистической операции месяца выкупа. Разница между ценой продавца и выкупом входит в комиссию.</div>';
     h += statusChips() + (builtAt ? '<div class="foot">Сводка сформирована '+esc(builtAt)+' МСК</div>' : '');
     h += '<div class="foot">Источник: Ozon — weekly_ozon_expense_group_v2 / weekly_ozon_expense_sku_v2; WB — weekly_wb_expense_group_v1; Яндекс.Маркет — weekly_yandex_expense_group_v1. Для WB и Яндекс сейчас доступен верхний финансовый уровень без SKU-сверки и мастер-категорий. Данные в базе по ' + dmon(addDays(weeks[weeks.length - 1], 6)) + '. Подсветка Δ: оранжевый от +0,5 п.п., красный от +1,5 п.п.</div>';
     var fid = document.activeElement && document.activeElement.id;
