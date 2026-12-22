@@ -1,7 +1,7 @@
 import {TENANTS as DEFAULT_TENANTS,MONTHS,MARKETPLACES} from "./config.js?v=20261004periods";
 import {escapeHtml as e,money,units,rate,pct,monthLabel,shortMonth,validatePayload,selectPayload,expenseOnly,filterRows,monthsBefore,numberOrNull} from "./core.js?v=20261002orange";
-import {createScopeLoader} from "./live-v2.js?v=20261222fee4";
-import {buildModel,renderCard} from "./orange-card.js?v=20261222fee4";
+import {createScopeLoader} from "./live-v2.js?v=20261222cost7";
+import {buildModel,renderCard} from "./orange-card.js?v=20261222cost7";
 
 import {loadReportRegistry} from '../core/runtime-registry.js?v=20261004finish';
 import {ensureSession,makeAuthedFetch,mountAuthBadge} from '../shared/auth-dev.js?v=20261012authpathfix1';
@@ -31,7 +31,7 @@ $("#mxSide").querySelectorAll('a').forEach(a=>a.onclick=()=>$("#mxSide").close()
 $("#mxReset").onclick=()=>{$("#mxSide").close();$("#skuSearch").value="";$("#categoryFilter").value="";$("#sortSelect").value="result_desc";state.focus="all";renderProducts()};
 const state={bundle:null,market:"ALL",payload:null,product:null,productMarket:"ALL",focus:"all",comparisonMonth:null,card:{tab:"overview",market:"ALL",cabinet:"ALL",compare:null,pricesOpen:true,extras:null,extrasKey:null,extrasError:false}};
 const query=new URLSearchParams(location.search);
-const EXPENSE_ORDER=[["commission","Комиссия"],["promotion","Продвижение"],["logistics","Логистика"],["late_ship","Превышение срока отгрузки"],["slot_fee","Штраф за слот отгрузки"],["penalties","Штрафы и нарушения"],["recycling","Утилизация"],["financing","Услуги выплат"],["insurance","Страхование"],["handling","Обработка габаритов"],["service_adjust","Перерасчёт услуг"],["comp_adjust","Корректировки компенсаций"],["warehouse_out","Вывоз со склада"],["crossdock","Кросс-докинг"],["inbound","Приёмка FBO"],["loyalty","Баллы лояльности"],["wb_ads","Продвижение WB"],["subscription","Подписка"],["unverified","Требует сверки"],["other","Расхождение с детализацией"],["payment","Платежи и подписка"],["quality","Индекс качества"],["service_delta","Корректировка размещения"],["bonus_delta","Разница взаимозачёта и баллов"],["storage","Хранение"]];
+const EXPENSE_ORDER=[["commission","Комиссия"],["promotion","Продвижение"],["logistics","Логистика"],["allocation_rounding","Округление распределения"],["late_ship","Превышение срока отгрузки"],["slot_fee","Штраф за слот отгрузки"],["penalties","Штрафы и нарушения"],["recycling","Утилизация"],["financing","Досрочная выплата"],["insurance","Страхование"],["handling","Обработка габаритов"],["service_adjust","Перерасчёт услуг"],["comp_adjust","Корректировки компенсаций"],["warehouse_out","Возвратная логистика"],["crossdock","Кросс-докинг"],["inbound","Приёмка FBO"],["loyalty","Баллы лояльности"],["wb_ads","Продвижение WB"],["subscription","Подписка"],["unverified","Требует сверки"],["other","Расхождение с детализацией"],["payment","Платежи и подписка"],["quality","Индекс качества"],["service_delta","Корректировка размещения"],["bonus_delta","Разница взаимозачёта и баллов"],["storage","Хранение"]];
 const GROUPS=EXPENSE_ORDER;
 const $text=(selector,value)=>{$(selector).textContent=value;};
 const tenant=()=>$("#tenantSelect").value;
@@ -158,6 +158,13 @@ function renderExpenses(){
  $("#expenseRows").innerHTML=EXPENSE_ORDER.filter(([key])=>Math.abs(Number(total[key]))>=.005).map(([key,label])=>'<div class="expense-row"><span>'+e(label)+'</span><div class="expense-track"><i class="expense-'+Math.min(4,EXPENSE_ORDER.findIndex(([k])=>k===key))+'" style="width:'+clamp(Math.abs(Number(total[key]))/max*100)+'%"></i></div><strong>'+money(total[key],false)+'</strong><b>'+pct(rate(total[key],f.sales))+'</b></div>').join("");
  const largest=EXPENSE_ORDER.map(([key,label])=>({key,label,value:Math.abs(numberOrNull(total[key])??0)})).sort((a,b)=>b.value-a.value)[0];
  $("#expenseDriver").innerHTML=largest?'<span>◉</span> Главный драйвер расходов — '+e(largest.label.toLowerCase())+' ('+pct(rate(total[largest.key],f.sales))+' от продаж).':'Нет данных о расходах.';
+ const parts=(p?.sku_rows??[]).flatMap(x=>x.source_rows??[x]).map(x=>x.cost_basis).filter(Boolean);
+ const subtotal=k=>parts.reduce((s,x)=>s+Number(x[k]||0),0);
+ const notes=[];
+ if(subtotal('shipment_delay'))notes.push('В комиссии за превышение срока отгрузки '+money(-subtotal('shipment_delay')));
+ if(subtotal('flexible_payment'))notes.push('В комиссии за гибкий график выплат '+money(-subtotal('flexible_payment')));
+ if(subtotal('crossdock'))notes.push('В логистике кросс-докинг '+money(-subtotal('crossdock'))+(parts.some(x=>x.supply_matched)?' по поставкам, в том числе по объёму смешанных палет '+money(-subtotal('mixed_volume')):' по базе распределения общих расходов'));
+ for(const note of notes){const line=document.createElement('div');line.textContent=note;$('#expenseDriver').append(line)}
  if(tenant()==="ORANGE"&&["ALL","YANDEX"].includes(state.market)&&p){
  const yy=(p.sku_rows??[]).flatMap(x=>x.source_rows??[x]).filter(x=>x.marketplace==="YANDEX");
  if(yy.length)ymDetails($("#expenseDriver"),null,null,-yy.reduce((t,x)=>t+Number(x.expense_structure?.direct?.other||0)+Number(x.expense_structure?.allocated_shared?.other||0),0),month(),yy);
