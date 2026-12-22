@@ -91,6 +91,7 @@ mountAuthBadge();
     weeks = Object.keys(ws).sort();
     if (!state.week || weeks.indexOf(state.week) < 0) state.week = weeks[weeks.length - 1] || null;
     T = d.types;
+    if(d.fee_codes)byCode=d.fee_codes;
     var parts={};
     function part(a,w,k,v){
       if(!G[a]||!G[a][w]||!Object.hasOwn(detailedLabels,k))return;
